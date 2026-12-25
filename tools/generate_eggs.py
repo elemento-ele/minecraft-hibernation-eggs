@@ -26,9 +26,25 @@ COMMON_HEADER = r"""#!/bin/bash
 set -e
 cd /mnt/server
 export DEBIAN_FRONTEND=noninteractive
-if ! command -v curl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-  apt-get update -qq
-  apt-get install -y -qq curl jq ca-certificates >/dev/null
+# Old installer images have dead apt repos, so never depend on apt:
+# download static jq / busybox binaries when a tool is missing.
+case "$(uname -m)" in
+  x86_64|amd64) ARCH="amd64"; BB_ARCH="x86_64" ;;
+  aarch64|arm64) ARCH="arm64"; BB_ARCH="aarch64" ;;
+  *) ARCH="amd64"; BB_ARCH="x86_64" ;;
+esac
+if ! command -v jq >/dev/null 2>&1; then
+  curl -fsSL "https://github.com/jqlang/jq/releases/latest/download/jq-linux-${ARCH}" -o /tmp/jq
+  chmod +x /tmp/jq
+  jq() { /tmp/jq "$@"; }
+fi
+if ! command -v unzip >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+  curl -fsSL "https://busybox.net/downloads/binaries/1.35.0-${BB_ARCH}-linux-musl/busybox" -o /tmp/busybox || true
+  if [ -f /tmp/busybox ]; then
+    chmod +x /tmp/busybox
+    command -v unzip >/dev/null 2>&1 || unzip() { /tmp/busybox unzip "$@"; }
+    command -v tar >/dev/null 2>&1 || tar() { /tmp/busybox tar "$@"; }
+  fi
 fi
 UA="Mozilla/5.0 (hibernation-eggs; +https://github.com/elemento-ele/minecraft-hibernation-eggs)"
 fetch() { curl -fsSL -A "$UA" "$@"; }
@@ -48,7 +64,7 @@ download_msh() {
 # $1 = start command template stored in msh-config.json
 write_configs() {
   local start_cmd="$1"
-  if [ -f msh-config.json ]; then
+  if [ -s msh-config.json ] && jq empty msh-config.json 2>/dev/null; then
     jq --arg f "$SERVER_JARFILE" --arg s "$start_cmd" \
       '.Server.Folder="." | .Server.FileName=$f | .Commands.StartServer=$s | .Commands.StopServer="stop"' \
       msh-config.json > msh-config.tmp && mv msh-config.tmp msh-config.json

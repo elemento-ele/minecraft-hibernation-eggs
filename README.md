@@ -133,7 +133,8 @@ URL/API answered live; it is not a full panel install test.
 | Paper egg install + MSH wake-on-join start (local) | ✅ 2026-12-25 |
 | Bedrock downloads (BDS, PocketMine + PHP, Nukkit, PowerNukkitX) | ✅ checked 2026-12-25 |
 | Bedrock wrapper packet logic (ping/pong, player count) | ✅ unit tested |
-| Full panel install + join + hibernate cycle, every egg | ⏳ pending node test |
+| Paper egg panel install + start + hibernating (MSH listening, ~25MB RAM) | ✅ 2026-12-25 |
+| Full join + wake + hibernate cycle, every egg | ⏳ testing in progress |
 
 ## Troubleshooting
 

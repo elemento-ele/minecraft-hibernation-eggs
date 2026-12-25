@@ -13,8 +13,26 @@ HEADER = r"""#!/bin/bash
 set -e
 cd /mnt/server
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq curl jq ca-certificates unzip tar >/dev/null
+# Old installer images have dead apt repos, so never depend on apt:
+# download static jq / busybox binaries when a tool is missing.
+case "$(uname -m)" in
+  x86_64|amd64) ARCH="amd64"; BB_ARCH="x86_64" ;;
+  aarch64|arm64) ARCH="arm64"; BB_ARCH="aarch64" ;;
+  *) ARCH="amd64"; BB_ARCH="x86_64" ;;
+esac
+if ! command -v jq >/dev/null 2>&1; then
+  curl -fsSL "https://github.com/jqlang/jq/releases/latest/download/jq-linux-${ARCH}" -o /tmp/jq
+  chmod +x /tmp/jq
+  jq() { /tmp/jq "$@"; }
+fi
+if ! command -v unzip >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+  curl -fsSL "https://busybox.net/downloads/binaries/1.35.0-${BB_ARCH}-linux-musl/busybox" -o /tmp/busybox || true
+  if [ -f /tmp/busybox ]; then
+    chmod +x /tmp/busybox
+    command -v unzip >/dev/null 2>&1 || unzip() { /tmp/busybox unzip "$@"; }
+    command -v tar >/dev/null 2>&1 || tar() { /tmp/busybox tar "$@"; }
+  fi
+fi
 UA="Mozilla/5.0 (hibernation-eggs; +https://github.com/elemento-ele/minecraft-hibernation-eggs)"
 fetch() { curl -fsSL -A "$UA" "$@"; }
 
@@ -89,7 +107,7 @@ VER=$(echo "$META" | grep -A2 '<extension>jar</extension>' | grep -o '<value>[^<
 [ -n "$VER" ] || { echo "Could not resolve Nukkit snapshot version"; exit 1; }
 fetch "https://repo.opencollab.dev/maven-snapshots/cn/nukkit/nukkit/1.0-SNAPSHOT/nukkit-${VER}.jar" -o server.jar
 """),
-    dict(slug="endstone", name="Endstone",
+    dict(slug="endstone", name="Endstone", container="python:3.12-slim",
          desc="Endstone Bedrock server (BDS + Python/C++ plugins). x86_64 nodes only.",
          command="./.endstone-packages/bin/endstone",
          extra=[("PYTHONPATH", "Python Path", ".endstone-packages",
@@ -169,7 +187,7 @@ for s in SOFTWARES:
         },
         "scripts": {"installation": {
             "script": script,
-            "container": "ghcr.io/pterodactyl/installers:debian",
+            "container": s.get("container", "ghcr.io/pterodactyl/installers:debian"),
             "entrypoint": "bash",
         }},
         "variables": variables,
