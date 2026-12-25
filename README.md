@@ -9,7 +9,7 @@ by gekigek99, expanding the original
 [gekware hibernation egg](https://github.com/gekware/minecraft-server-hibernation-pterodactyl-egg)
 (which had Paper, Fabric and Forge) to every Java software that can work this way.
 
-## Eggs (20)
+## Eggs (24: 20 Java + 4 Bedrock)
 
 | Egg | Software | Notes |
 |---|---|---|
@@ -34,10 +34,24 @@ by gekigek99, expanding the original
 | `egg-sponge-vanilla-hibernation.json` | SpongeVanilla | |
 | `egg-custom-jar-hibernation.json` | Custom Jar | Any Java server jar from your own URL (`DL_PATH`, admin) |
 
-Not included, on purpose:
+### Bedrock eggs
 
-- **Bedrock softwares** (Vanilla Bedrock, PocketMine, Nukkit, PowerNukkitX): MSH speaks the
-  Java protocol over TCP, Bedrock is UDP/RakNet. It cannot wake them.
+MSH cannot do Bedrock (Java TCP only, Bedrock is UDP/RakNet), so Bedrock eggs use our own
+wrapper: [`bedrock/bedrock_hibernation.py`](bedrock/bedrock_hibernation.py), embedded into
+each egg install script. It answers RakNet server-list pings while sleeping
+("Hibernating - join to wake"), a real join attempt starts the server and hands it the
+same UDP allocation port, player count is read from the server's own pong replies, and
+after `TBSES` empty seconds it stops the server cleanly and sleeps again.
+First join may need one rejoin if the server boots slowly. Needs a **UDP allocation**.
+
+| Egg | Software | Notes |
+|---|---|---|
+| `egg-vanilla-bedrock-hibernation.json` | Vanilla Bedrock | Official BDS, x86_64 |
+| `egg-pocketmine-hibernation.json` | PocketMine-MP | PHP binary included, x86_64 |
+| `egg-nukkit-hibernation.json` | Nukkit | Java runtime downloaded at install |
+| `egg-powernukkitx-hibernation.json` | PowerNukkitX | Java runtime downloaded at install |
+
+Not included, on purpose:
 - **Proxies** (Velocity, BungeeCord, Waterfall): a proxy must stay online to route players;
   hibernating it breaks the network. Hibernate the backend servers instead.
 - **Limbo servers**: they are already near-zero resource.
@@ -108,6 +122,7 @@ Eggs are generated, do not edit the JSON by hand:
 
 ```bash
 python3 tools/generate_eggs.py
+python3 tools/generate_bedrock_eggs.py
 ```
 
 ## Credit
