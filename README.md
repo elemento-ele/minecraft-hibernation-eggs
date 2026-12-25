@@ -1,0 +1,117 @@
+# Minecraft Hibernation Eggs for Pterodactyl
+
+Pterodactyl eggs that run a Minecraft Java server **only while players are online**.
+Joining the server wakes it up. When it stays empty, it stops and frees the RAM.
+The server list still answers while it sleeps, showing it is hibernating.
+
+Built on [MSH - Minecraft Server Hibernation](https://github.com/gekware/minecraft-server-hibernation)
+by gekigek99, expanding the original
+[gekware hibernation egg](https://github.com/gekware/minecraft-server-hibernation-pterodactyl-egg)
+(which had Paper, Fabric and Forge) to every Java software that can work this way.
+
+## Eggs (20)
+
+| Egg | Software | Notes |
+|---|---|---|
+| `egg-vanilla-hibernation.json` | Vanilla | Official Mojang jar |
+| `egg-paper-hibernation.json` | Paper | |
+| `egg-purpur-hibernation.json` | Purpur | |
+| `egg-folia-hibernation.json` | Folia | Region-threaded, plugins must support Folia |
+| `egg-leaf-hibernation.json` | Leaf | Paper fork |
+| `egg-canvas-hibernation.json` | Canvas | Folia fork |
+| `egg-pufferfish-hibernation.json` | Pufferfish | Up to 1.21, `MC_VERSION` like `1.21` |
+| `egg-spigot-hibernation.json` | Spigot | Built with BuildTools at install, slow |
+| `egg-craftbukkit-hibernation.json` | CraftBukkit | Built with BuildTools at install, slow |
+| `egg-fabric-hibernation.json` | Fabric | |
+| `egg-quilt-hibernation.json` | Quilt | |
+| `egg-legacy-fabric-hibernation.json` | Legacy Fabric | Minecraft 1.13.2 and below |
+| `egg-forge-hibernation.json` | Forge | Installer based, `unix_args.txt` start |
+| `egg-neoforge-hibernation.json` | NeoForge | Installer based, `unix_args.txt` start |
+| `egg-arclight-hibernation.json` | Arclight | Hybrid mods + plugins, loader selectable |
+| `egg-mohist-hibernation.json` | Mohist | Hybrid Forge + plugins |
+| `egg-youer-hibernation.json` | Youer | Hybrid NeoForge + plugins |
+| `egg-banner-hibernation.json` | Banner | Hybrid Fabric + plugins |
+| `egg-sponge-vanilla-hibernation.json` | SpongeVanilla | |
+| `egg-custom-jar-hibernation.json` | Custom Jar | Any Java server jar from your own URL (`DL_PATH`, admin) |
+
+Not included, on purpose:
+
+- **Bedrock softwares** (Vanilla Bedrock, PocketMine, Nukkit, PowerNukkitX): MSH speaks the
+  Java protocol over TCP, Bedrock is UDP/RakNet. It cannot wake them.
+- **Proxies** (Velocity, BungeeCord, Waterfall): a proxy must stay online to route players;
+  hibernating it breaks the network. Hibernate the backend servers instead.
+- **Limbo servers**: they are already near-zero resource.
+- **Modpack installers** (CurseForge, FTB, Modrinth, Technic): use the Forge / NeoForge /
+  Fabric egg and put the modpack files in, or the Custom Jar egg.
+- **Discontinued softwares** with no live download (Glowstone, Magma, Crucible):
+  use Custom Jar with your own jar URL if you still have one.
+- **SpongeForge / Krypton and similar mods**: use the Forge / NeoForge / Fabric egg
+  and add the mod to `mods/`.
+
+## How it works
+
+- MSH (`msh_server.bin`) listens on the **panel allocation port** - that is the port players join.
+- Minecraft itself runs on `INTERNAL_PORT` (default `25575`, inside the container only).
+  It must be different from the allocation port.
+- A join attempt starts Minecraft; the player is told to wait / reconnect.
+- After `TBSES` seconds with no players (default 120), MSH stops Minecraft cleanly
+  (`stop` command, kill after `KILL_TIME` seconds if it hangs).
+- `SUSPEND_ALLOW=1` freezes the process instead of stopping it: faster wake, but RAM stays used.
+  Default is `0` = full stop, RAM freed. That is the point of hibernation.
+- Reinstalling updates the server software and MSH. World and configs are kept.
+  `msh-config.json` start command is refreshed, your hibernation texts are kept.
+
+## Install
+
+1. Panel -> Admin -> Nests -> Import Egg -> pick a file from `eggs/`, nest: Minecraft.
+2. Create the server. Pick the Java image matching your Minecraft version
+   (26.x = Java 25, 1.20.5-1.21.x = Java 21, 1.18-1.20.4 = Java 17, 1.17 = Java 16/17,
+   1.16 and below = Java 8/11). First image in the list is the default.
+3. Set `MC_VERSION` (`latest` or a version like `1.21.11`), accept the EULA, start.
+4. First start takes longer (software download + world creation). After that,
+   stop/start from the panel controls MSH; Minecraft wakes on join.
+
+## Variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MC_VERSION` | `latest` | Minecraft version. Change + reinstall to switch |
+| `SERVER_JARFILE` | `server.jar` | Server jar name |
+| `INTERNAL_PORT` | `25575` | Minecraft port inside container, not the allocation port |
+| `TBSES` | `120` | Empty seconds before hibernating |
+| `KILL_TIME` | `30` | Seconds before force-kill if clean stop hangs |
+| `SUSPEND_ALLOW` | `0` | `1` = freeze instead of stop |
+| `SUSPEND_REFRESH` | `30` | Refresh interval for a suspended server |
+| `WL_IMPORT` | `0` | `1` = only whitelisted players can wake the server |
+| `DEBUG_LVL` | `2` | MSH log level 0-3 |
+| `DL_PATH` | empty | Admin only: direct jar URL, overrides normal download |
+| `MSH_D_URL` | gekware builds | Admin only: MSH binary base URL |
+
+Software-specific variables (`BUILD_NUMBER`, `FORGE_VERSION`, `NEOFORGE_VERSION`,
+`LOADER_VERSION`, `ARCLIGHT_LOADER`) are in each egg.
+
+## Notes / known limits
+
+- Spigot and CraftBukkit have no prebuilt jar (legal), so install compiles them with
+  BuildTools. That takes minutes and Spigot's Jenkins sometimes blocks datacenter IPs
+  with Cloudflare; if install fails there, build the jar elsewhere and use `DL_PATH`.
+- Forge/NeoForge old versions (pre-1.17) start from a jar, new versions from
+  `unix_args.txt`; the install script detects and sets the right start command.
+- Hibernation text is edited in `msh-config.json` (`InfoHibernation`, `InfoStarting`).
+- One allocation is enough. Plugins that need their own port (Geyser, Dynmap, voice chat)
+  still need extra allocations, and their port must not equal `INTERNAL_PORT`.
+- Query is enabled on the internal port so MSH can count players.
+
+## Regenerating eggs
+
+Eggs are generated, do not edit the JSON by hand:
+
+```bash
+python3 tools/generate_eggs.py
+```
+
+## Credit
+
+- MSH and the original hibernation egg: [gekware](https://github.com/gekware) (MIT).
+- Server softwares belong to their own projects; these eggs only download them
+  from their official sources at install time.
