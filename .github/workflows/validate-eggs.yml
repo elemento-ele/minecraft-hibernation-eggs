@@ -1,0 +1,26 @@
+name: Validate eggs
+
+on:
+  push:
+    paths: ['eggs/**', 'tools/**', 'bedrock/**', '.github/workflows/**']
+  pull_request:
+    paths: ['eggs/**', 'tools/**', 'bedrock/**']
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regenerate eggs (must match committed files)
+        run: |
+          python3 tools/generate_eggs.py
+          python3 tools/generate_bedrock_eggs.py
+          git diff -I exported_at --exit-code -- eggs/ || (echo "::error::Eggs out of date. Run the generators and commit."; exit 1)
+      - name: Validate eggs
+        run: python3 tools/validate_eggs.py
+      - name: Compile Bedrock wrapper
+        run: python3 -m py_compile bedrock/bedrock_hibernation.py
