@@ -1,0 +1,23 @@
+name: Egg bug report
+description: An egg does not install, start, wake, or hibernate
+labels: [bug]
+body:
+  - type: input
+    id: egg
+    attributes:
+      label: Egg name
+      placeholder: Paper + Hibernation
+    validations:
+      required: true
+  - type: input
+    id: panel
+    attributes:
+      label: Panel + Wings version
+      placeholder: Pterodactyl 1.15.3 / Wings 1.12
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Install/startup console log helps a lot. Remove passwords/tokens first.
+    validations:
+      required: true

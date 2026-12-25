@@ -1,0 +1,14 @@
+name: New software request
+description: Ask for a hibernation egg for another Minecraft software
+labels: [enhancement]
+body:
+  - type: input
+    id: software
+    attributes:
+      label: Software name + download page
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
