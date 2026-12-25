@@ -1,5 +1,7 @@
 # Minecraft Hibernation Eggs for Pterodactyl
 
+[![Validate eggs](https://github.com/elemento-ele/minecraft-hibernation-eggs/actions/workflows/validate-eggs.yml/badge.svg)](https://github.com/elemento-ele/minecraft-hibernation-eggs/actions/workflows/validate-eggs.yml)
+
 Pterodactyl eggs that run a Minecraft Java server **only while players are online**.
 Joining the server wakes it up. When it stays empty, it stops and frees the RAM.
 The server list still answers while it sleeps, showing it is hibernating.
@@ -9,7 +11,7 @@ by gekigek99, expanding the original
 [gekware hibernation egg](https://github.com/gekware/minecraft-server-hibernation-pterodactyl-egg)
 (which had Paper, Fabric and Forge) to every Java software that can work this way.
 
-## Eggs (24: 20 Java + 4 Bedrock)
+## Eggs (26: 21 Java + 5 Bedrock)
 
 | Egg | Software | Notes |
 |---|---|---|
@@ -33,6 +35,7 @@ by gekigek99, expanding the original
 | `egg-banner-hibernation.json` | Banner | Hybrid Fabric + plugins |
 | `egg-sponge-vanilla-hibernation.json` | SpongeVanilla | |
 | `egg-custom-jar-hibernation.json` | Custom Jar | Any Java server jar from your own URL (`DL_PATH`, admin) |
+| `egg-paper-geyser-hibernation.json` | Paper + Geyser Crossplay | Java + Bedrock players; Bedrock needs a second UDP allocation (`GEYSER_PORT`) and can only join while awake, Java join wakes |
 
 ### Bedrock eggs
 
@@ -50,6 +53,7 @@ First join may need one rejoin if the server boots slowly. Needs a **UDP allocat
 | `egg-pocketmine-hibernation.json` | PocketMine-MP | PHP binary included, x86_64 |
 | `egg-nukkit-hibernation.json` | Nukkit | Java runtime downloaded at install |
 | `egg-powernukkitx-hibernation.json` | PowerNukkitX | Java runtime downloaded at install |
+| `egg-endstone-hibernation.json` | Endstone | BDS + Python/C++ plugins, x86_64 |
 
 Not included, on purpose:
 - **Proxies** (Velocity, BungeeCord, Waterfall): a proxy must stay online to route players;
@@ -115,6 +119,36 @@ Software-specific variables (`BUILD_NUMBER`, `FORGE_VERSION`, `NEOFORGE_VERSION`
 - One allocation is enough. Plugins that need their own port (Geyser, Dynmap, voice chat)
   still need extra allocations, and their port must not equal `INTERNAL_PORT`.
 - Query is enabled on the internal port so MSH can count players.
+
+## Test status
+
+Honest status, updated as tests run. "Download checked" means the official download
+URL/API answered live; it is not a full panel install test.
+
+| Check | Status |
+|---|---|
+| All 26 eggs: JSON valid, variables, install script syntax (CI) | ✅ every push |
+| Java download URLs/APIs (Vanilla, Paper, Folia, Leaf, Purpur, Canvas, Pufferfish, Fabric, Legacy Fabric, Quilt, Forge, NeoForge, Arclight, Mohist, Youer, Banner, SpongeVanilla) | ✅ checked 2026-12-25 |
+| Spigot/CraftBukkit BuildTools download | ⚠️ Cloudflare-blocked from some IPs, `DL_PATH` fallback |
+| Paper egg install + MSH wake-on-join start (local) | ✅ 2026-12-25 |
+| Bedrock downloads (BDS, PocketMine + PHP, Nukkit, PowerNukkitX) | ✅ checked 2026-12-25 |
+| Bedrock wrapper packet logic (ping/pong, player count) | ✅ unit tested |
+| Full panel install + join + hibernate cycle, every egg | ⏳ pending node test |
+
+## Troubleshooting
+
+- **Server list shows hibernating, join does nothing:** first boot is slow. Wait 30-60s
+  and rejoin. Check console for the Minecraft start log.
+- **Wake works, server stops while playing:** player count is read by query (Java) /
+  pong (Bedrock). A plugin hiding players can make the server look empty. Raise `TBSES`
+  to test.
+- **Port already in use:** `INTERNAL_PORT` must differ from the allocation port, and
+  plugin ports (Geyser etc.) must differ from both.
+- **Wrong Java version error:** pick the docker image matching `MC_VERSION`
+  (see Install step 2), then restart.
+- **Bedrock server never wakes:** allocation must be UDP, not only TCP.
+- **Install fails downloading:** check the console URL, the upstream may be down or
+  blocking the node IP. `DL_PATH` (admin) overrides the jar download on Java eggs.
 
 ## Regenerating eggs
 

@@ -89,6 +89,21 @@ VER=$(echo "$META" | grep -A2 '<extension>jar</extension>' | grep -o '<value>[^<
 [ -n "$VER" ] || { echo "Could not resolve Nukkit snapshot version"; exit 1; }
 fetch "https://repo.opencollab.dev/maven-snapshots/cn/nukkit/nukkit/1.0-SNAPSHOT/nukkit-${VER}.jar" -o server.jar
 """),
+    dict(slug="endstone", name="Endstone",
+         desc="Endstone Bedrock server (BDS + Python/C++ plugins). x86_64 nodes only.",
+         command="./.endstone-packages/bin/endstone",
+         extra=[("PYTHONPATH", "Python Path", ".endstone-packages",
+                 "Where Endstone is installed.", "required|string|max:60")],
+         config_files={"server.properties": {"parser": "properties", "find": {
+             "server-port": "{{server.build.default.port}}",
+             "server-portv6": "{{server.build.default.port}}"}}},
+         snippet=r"""
+apt-get install -y -qq python3 python3-pip >/dev/null
+echo "Downloading Endstone..."
+python3 -m pip install --quiet --break-system-packages --target .endstone-packages \
+  --python-version 312 --only-binary=:all: --platform manylinux_2_31_x86_64 endstone
+chmod +x .endstone-packages/bin/endstone
+"""),
     dict(slug="powernukkitx", name="PowerNukkitX",
          desc="PowerNukkitX Bedrock server (Java).",
          command="./jre/bin/java -Xms128M -Xmx{{SERVER_MEMORY}}M -jar powernukkitx.jar",

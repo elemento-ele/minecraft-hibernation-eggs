@@ -97,9 +97,10 @@ ARGS_START='java <Commands.StartServerParam> @unix_args.txt nogui'
 SOFTWARES = []
 
 
-def sw(slug, name, desc, java, container, extra_vars, snippet, jarfile="server.jar", mc_default="latest"):
+def sw(slug, name, desc, java, container, extra_vars, snippet, jarfile="server.jar", mc_default="latest", config_extra=None):
     SOFTWARES.append(dict(slug=slug, name=name, desc=desc, java=java, container=container,
-                          extra=extra_vars, snippet=snippet, jarfile=jarfile, mc=mc_default))
+                          extra=extra_vars, snippet=snippet, jarfile=jarfile, mc=mc_default,
+                          config_extra=config_extra or {}))
 
 
 DEBIAN = "ghcr.io/pterodactyl/installers:debian"
@@ -148,6 +149,29 @@ for slug, name, api in [("paper", "Paper", "https://fill.papermc.io/v3"),
     sw(slug, name, f"{name} server software.", "25", DEBIAN,
        [("BUILD_NUMBER", "Build Number", "latest", "Build number, or latest.", "required|string|max:20")],
        FILL_SNIPPET.replace("__PROJECT__", slug).replace("__API__", api))
+
+sw("paper-geyser", "Paper + Geyser Crossplay",
+   "Paper with Geyser + Floodgate: Java and Bedrock players on one server. "
+   "Java players join on the allocation port and wake the server. Bedrock players join "
+   "on GEYSER_PORT (needs a second UDP allocation) and can only join while the server is "
+   "awake - a Bedrock join alone cannot wake it.", "25", DEBIAN,
+   [("BUILD_NUMBER", "Build Number", "latest", "Paper build number, or latest.", "required|string|max:20"),
+    ("GEYSER_PORT", "Geyser Bedrock Port", "19132",
+     "UDP port Bedrock players join on. Must be a second allocation on this server.",
+     "required|integer|between:1025,65535")],
+   FILL_SNIPPET.replace("__PROJECT__", "paper").replace("__API__", "https://fill.papermc.io/v3") + r"""
+mkdir -p plugins
+echo "Downloading Geyser + Floodgate..."
+fetch "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot" -o plugins/Geyser-Spigot.jar
+fetch "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" -o plugins/floodgate-spigot.jar
+""",
+   config_extra={"plugins/Geyser-Spigot/config.yml": {"parser": "yaml", "find": {
+       "bedrock.address": "0.0.0.0",
+       "bedrock.port": "{{env.GEYSER_PORT}}",
+       "remote.address": "127.0.0.1",
+       "remote.port": "{{env.INTERNAL_PORT}}",
+       "remote.auth-type": "floodgate",
+   }}})
 
 sw("purpur", "Purpur", "Purpur server software (Paper fork).", "25", DEBIAN,
    [("BUILD_NUMBER", "Build Number", "latest", "Build number, or latest.", "required|string|max:20")], r"""
@@ -502,7 +526,7 @@ for s in SOFTWARES:
         "file_denylist": [],
         "startup": STARTUP,
         "config": {
-            "files": CONFIG_FILES,
+            "files": json.dumps({**json.loads(CONFIG_FILES), **s["config_extra"]}, indent=4),
             "startup": json.dumps({"done": "listening for new clients"}),
             "logs": "{}",
             "stop": "^C",
