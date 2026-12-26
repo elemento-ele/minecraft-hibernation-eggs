@@ -160,9 +160,9 @@ URL/API answered live; it is not a full panel install test.
 | Bedrock NetherNet wake (sleeping `GET /v1/join`, POST wake + forward to server signaling) | ✅ implemented + integration tested vs fake signaling server 2026-12-26 |
 | Bedrock auto-wake from a real current (26.60+) client | ⚠️ not verified, no Bedrock client available; console `start` wakes manually |
 | Modrinth Modpack egg install (fabric pack: server files, sha1, overrides, client-only + unsafe paths skipped) | ✅ local install test 2026-12-26, real pack on panel not tested |
-| All 28 download endpoints used by eggs (`tools/check_download_links.py`) | ✅ checked 2026-12-26, only BuildTools 403 warning (known Cloudflare block). Weekly workflow file is prepared in `.github/workflows/check-download-links.yml` but its push is blocked for the GitHub integration (403), so scheduled CI is not live yet |
+| All 28 download endpoints used by eggs (`tools/check_download_links.py`) | ✅ checked 2026-12-26, only BuildTools 403 warning (known Cloudflare block). Weekly scheduled check is live (`.github/workflows/check-download-links.yml`, added 2026-12-26) |
 | Java/Bedrock/Geyser panel test servers | ⚠️ not run 2026-12-26: no panel login in this session and VM100 SSH route reset; live servers left untouched, local tests above instead |
-| Bedrock wrapper tests (`tools/test_bedrock_wrapper.py`: ping/pong, NetherNet GET/POST, allowlist, hibernate cycle) | ✅ 2026-12-26, RakNet UDP send skipped in test VM (UDP blocked there) |
+| Bedrock wrapper tests (`tools/test_bedrock_wrapper.py`: ping/pong, NetherNet GET/POST, allowlist, hibernate cycle) | ✅ 2026-12-26 and run in CI on every push (added 2026-12-26); RakNet UDP send skipped in the local test VM (UDP blocked there) |
 | Paper egg panel install + start + hibernating (MSH listening, ~25MB RAM) | ✅ 2026-12-25 |
 | Full join + wake + hibernate cycle, every egg | ⏳ testing in progress |
 
