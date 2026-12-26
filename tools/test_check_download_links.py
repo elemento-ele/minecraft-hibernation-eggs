@@ -99,7 +99,12 @@ def run_main(checks, results, argv=None):
     """Run mod.main() with patched CHECKS/check; return (exit_code, stdout)."""
     orig_checks, orig_check = mod.CHECKS, mod.check
     mod.CHECKS = checks
-    mod.check = lambda name, url, method: results[name]
+    seen_timeouts = []
+    def fake_check(name, url, method, timeout=25):
+        seen_timeouts.append(timeout)
+        return results[name]
+    mod.check = fake_check
+    run_main.seen_timeouts = seen_timeouts
     buf = io.StringIO()
     code = 0
     try:
@@ -160,6 +165,19 @@ def test_main_json_output():
     print("ok: main(--json) prints JSON results, exit code unchanged")
 
 
+def test_main_timeout_option():
+    checks = [("A", "https://a.invalid/", "GET", True)]
+    code, out = run_main(checks, {"A": (200, "")})
+    assert code == 0 and run_main.seen_timeouts == [25], out
+    code, out = run_main(checks, {"A": (200, "")}, argv=["--timeout", "5"])
+    assert code == 0 and run_main.seen_timeouts == [5.0], out
+    code, out = run_main(checks, {"A": (200, "")}, argv=["--timeout", "0"])
+    assert code == 2 and "usage:" in out, out
+    code, out = run_main(checks, {"A": (200, "")}, argv=["--timeout"])
+    assert code == 2 and "usage:" in out, out
+    print("ok: main(--timeout) passes timeout through, default 25, bad value exits 2")
+
+
 if __name__ == "__main__":
     test_checks_table_shape()
     test_check_success()
@@ -169,4 +187,5 @@ if __name__ == "__main__":
     test_main_required_failure()
     test_main_optional_failure_is_warning()
     test_main_json_output()
+    test_main_timeout_option()
     print("all download-link checker tests passed")

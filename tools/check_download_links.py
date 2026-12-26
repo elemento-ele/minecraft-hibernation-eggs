@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the real download APIs/URLs the eggs use at install time.
 
-Run: python3 tools/check_download_links.py [--json]
+Run: python3 tools/check_download_links.py [--json] [--timeout SECONDS]
 Exit 1 if a required endpoint is dead. Known IP-blocked endpoints
 (Spigot BuildTools behind Cloudflare) are warnings, not failures.
 With --json, prints one JSON object (results + summary) instead of
@@ -47,10 +47,10 @@ CHECKS = [
 ]
 
 
-def check(name, url, method):
+def check(name, url, method, timeout=25):
     req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, "Range": "bytes=0-2047"})
     try:
-        with urllib.request.urlopen(req, timeout=25) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             if method == "GET":
                 r.read(2048)
             return r.status, ""
@@ -63,10 +63,19 @@ def check(name, url, method):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     as_json = "--json" in argv
+    timeout = 25
+    if "--timeout" in argv:
+        try:
+            timeout = float(argv[argv.index("--timeout") + 1])
+            if timeout <= 0:
+                raise ValueError
+        except (IndexError, ValueError):
+            print("usage: check_download_links.py [--json] [--timeout SECONDS]")
+            sys.exit(2)
     failures = []
     results = []
     for name, url, method, required in CHECKS:
-        status, err = check(name, url, method)
+        status, err = check(name, url, method, timeout=timeout)
         ok = status is not None and 200 <= status < 400
         results.append({"name": name, "url": url, "method": method,
                         "required": required, "status": status,
