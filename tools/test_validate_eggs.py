@@ -105,6 +105,37 @@ def main():
             f.write("{not json")
         expect_fail(td, "invalid JSON", "egg with invalid JSON")
 
+    # Startup without the allocation port placeholder.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        edit_egg(td, "egg-paper-hibernation.json",
+                 lambda e: e.update(startup=e["startup"].replace(
+                     "{{SERVER_PORT}}", "25565")))
+        expect_fail(td, "startup must use {{SERVER_PORT}}",
+                    "startup without SERVER_PORT")
+
+    # INTERNAL_PORT default outside the valid port range.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        def break_port(egg):
+            for v in egg["variables"]:
+                if v["env_variable"] == "INTERNAL_PORT":
+                    v["default_value"] = "80"
+                    v["rules"] = "required|integer"
+        edit_egg(td, "egg-paper-hibernation.json", break_port)
+        expect_fail(td, "outside 1024-65535", "INTERNAL_PORT below 1024")
+
+    # GEYSER_PORT default equal to INTERNAL_PORT.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        def clash_ports(egg):
+            for v in egg["variables"]:
+                if v["env_variable"] == "GEYSER_PORT":
+                    v["default_value"] = "25575"
+        edit_egg(td, "egg-paper-geyser-hibernation.json", clash_ports)
+        expect_fail(td, "GEYSER_PORT default must differ",
+                    "GEYSER_PORT equal to INTERNAL_PORT")
+
     print("all validator tests passed")
 
 

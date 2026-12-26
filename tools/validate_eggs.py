@@ -132,6 +132,24 @@ for path in files:
             errors.append(f"{name}: INTERNAL_PORT default must not be the usual allocation port 25565")
     else:
         errors.append(f"{name}: startup is neither MSH nor Bedrock wrapper")
+    # allocation port + port-variable sanity
+    if "{{SERVER_PORT}}" not in egg.get("startup", ""):
+        errors.append(f"{name}: startup must use {{{{SERVER_PORT}}}} (allocation port)")
+    if not egg.get("config", {}).get("stop"):
+        errors.append(f"{name}: config.stop is empty")
+    defaults = {v["env_variable"]: str(v.get("default_value", ""))
+                for v in egg.get("variables", [])}
+    for port_var in ("INTERNAL_PORT", "GEYSER_PORT"):
+        if port_var in defaults and defaults[port_var]:
+            try:
+                port = int(defaults[port_var])
+                if not 1024 <= port <= 65535:
+                    errors.append(f"{name}: {port_var} default {port} outside 1024-65535")
+            except ValueError:
+                errors.append(f"{name}: {port_var} default {defaults[port_var]!r} is not a port number")
+    if (defaults.get("GEYSER_PORT") and defaults.get("INTERNAL_PORT")
+            and defaults["GEYSER_PORT"] == defaults["INTERNAL_PORT"]):
+        errors.append(f"{name}: GEYSER_PORT default must differ from INTERNAL_PORT")
 
 
 print(f"checked {len(files)} eggs")
