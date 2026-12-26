@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Tests for tools/check_download_links.py. No live network: urlopen and
+the per-endpoint check are mocked.
+
+Run: python3 tools/test_check_download_links.py
+"""
+import contextlib
+import importlib.util
+import io
+import os
+import urllib.error
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location(
+    "check_download_links",
+    os.path.join(ROOT, "tools", "check_download_links.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+class FakeResponse:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, n=-1):
+        return b"x" * min(n, 10) if n and n > 0 else b""
+
+
+def test_checks_table_shape():
+    assert len(mod.CHECKS) == 28, len(mod.CHECKS)
+    names = [c[0] for c in mod.CHECKS]
+    assert len(names) == len(set(names)), "duplicate check names"
+    for name, url, method, required in mod.CHECKS:
+        assert url.startswith("https://"), (name, url)
+        assert method in ("GET", "HEAD"), (name, method)
+        assert isinstance(required, bool), name
+    print("ok: CHECKS table shape (28 unique https endpoints)")
+
+
+def test_check_success():
+    seen = {}
+
+    def fake_urlopen(req, timeout=None):
+        seen["method"] = req.get_method()
+        seen["ua"] = req.headers.get("User-agent")
+        seen["timeout"] = timeout
+        return FakeResponse()
+
+    orig = mod.urllib.request.urlopen
+    mod.urllib.request.urlopen = fake_urlopen
+    try:
+        status, err = mod.check("x", "https://example.invalid/", "GET")
+    finally:
+        mod.urllib.request.urlopen = orig
+    assert (status, err) == (200, ""), (status, err)
+    assert seen["method"] == "GET"
+    assert "hibernation-eggs" in seen["ua"]
+    assert seen["timeout"] == 25
+    print("ok: check() success returns status, sends UA + timeout")
+
+
+def test_check_http_error():
+    def fake_urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    orig = mod.urllib.request.urlopen
+    mod.urllib.request.urlopen = fake_urlopen
+    try:
+        status, err = mod.check("x", "https://example.invalid/", "HEAD")
+    finally:
+        mod.urllib.request.urlopen = orig
+    assert status == 403, status
+    assert "403" in err
+    print("ok: check() HTTP error returns code, does not raise")
+
+
+def test_check_network_error():
+    def fake_urlopen(req, timeout=None):
+        raise OSError("dns boom")
+
+    orig = mod.urllib.request.urlopen
+    mod.urllib.request.urlopen = fake_urlopen
+    try:
+        status, err = mod.check("x", "https://example.invalid/", "GET")
+    finally:
+        mod.urllib.request.urlopen = orig
+    assert status is None
+    assert "dns boom" in err
+    print("ok: check() network error returns None + message")
+
+
+def run_main(checks, results):
+    """Run mod.main() with patched CHECKS/check; return (exit_code, stdout)."""
+    orig_checks, orig_check = mod.CHECKS, mod.check
+    mod.CHECKS = checks
+    mod.check = lambda name, url, method: results[name]
+    buf = io.StringIO()
+    code = 0
+    try:
+        with contextlib.redirect_stdout(buf):
+            mod.main()
+    except SystemExit as e:
+        code = e.code
+    finally:
+        mod.CHECKS, mod.check = orig_checks, orig_check
+    return code, buf.getvalue()
+
+
+def test_main_all_ok():
+    checks = [("A", "https://a.invalid/", "GET", True),
+              ("B", "https://b.invalid/", "HEAD", False)]
+    code, out = run_main(checks, {"A": (200, ""), "B": (301, "")})
+    assert code == 0, out
+    assert "checked 2 endpoints, 0 required failures" in out
+    print("ok: main() exits 0 when all endpoints answer")
+
+
+def test_main_required_failure():
+    checks = [("A", "https://a.invalid/", "GET", True)]
+    code, out = run_main(checks, {"A": (404, "not found")})
+    assert code == 1, out
+    assert "FAIL A" in out and "dead required endpoints: A" in out
+    print("ok: main() exits 1 on required endpoint failure")
+
+
+def test_main_optional_failure_is_warning():
+    checks = [("A", "https://a.invalid/", "GET", True),
+              ("BuildTools", "https://b.invalid/", "HEAD", False)]
+    code, out = run_main(checks, {"A": (200, ""), "BuildTools": (403, "blocked")})
+    assert code == 0, out
+    assert "WARN BuildTools" in out
+    assert "0 required failures" in out
+    print("ok: main() warns (not fails) on optional endpoint failure")
+
+
+if __name__ == "__main__":
+    test_checks_table_shape()
+    test_check_success()
+    test_check_http_error()
+    test_check_network_error()
+    test_main_all_ok()
+    test_main_required_failure()
+    test_main_optional_failure_is_warning()
+    print("all download-link checker tests passed")
