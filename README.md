@@ -66,7 +66,7 @@ Endstone eggs set `transport=nethernet` in `server.properties`.
 | Egg | Software | Notes |
 |---|---|---|
 | `egg-vanilla-bedrock-hibernation.json` | Vanilla Bedrock | Official BDS, x86_64 |
-| `egg-pocketmine-hibernation.json` | PocketMine-MP | PHP binary included, x86_64 |
+| `egg-pocketmine-hibernation.json` | PocketMine-MP | PHP binary included, x86_64. **Upstream archived 2026-07-09, final release for Bedrock 1.26.30 - current clients may not join** |
 | `egg-nukkit-hibernation.json` | Nukkit | Java runtime downloaded at install |
 | `egg-powernukkitx-hibernation.json` | PowerNukkitX | Java runtime downloaded at install |
 | `egg-endstone-hibernation.json` | Endstone | BDS + Python/C++ plugins, x86_64 |
