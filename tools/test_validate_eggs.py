@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Tests for tools/validate_eggs.py.
+
+The validator is a top-level script (not importable), so each test copies
+it plus the real eggs into a temp tree and runs it there as a subprocess.
+Real eggs in this repo are never modified.
+
+Run: python3 tools/test_validate_eggs.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def make_tree(td):
+    os.makedirs(os.path.join(td, "tools"))
+    shutil.copy(os.path.join(ROOT, "tools", "validate_eggs.py"),
+                os.path.join(td, "tools", "validate_eggs.py"))
+    shutil.copytree(os.path.join(ROOT, "eggs"), os.path.join(td, "eggs"))
+
+
+def run_validator(td):
+    return subprocess.run(
+        [sys.executable, os.path.join(td, "tools", "validate_eggs.py")],
+        capture_output=True, text=True)
+
+
+def edit_egg(td, filename, mutate):
+    path = os.path.join(td, "eggs", filename)
+    egg = json.load(open(path))
+    mutate(egg)
+    with open(path, "w") as f:
+        json.dump(egg, f, indent=4)
+
+
+def expect_fail(td, needle, what):
+    r = run_validator(td)
+    assert r.returncode == 1, f"{what}: validator passed, output:\n{r.stdout}"
+    assert needle in r.stdout, f"{what}: {needle!r} not in output:\n{r.stdout}"
+    print(f"ok: rejects {what}")
+
+
+def main():
+    # Real eggs, copied as-is, must validate.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        r = run_validator(td)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "checked 27 eggs" in r.stdout, r.stdout
+        assert "all eggs valid" in r.stdout, r.stdout
+        print("ok: real eggs validate")
+
+    # Duplicate egg name.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        edit_egg(td, "egg-purpur-hibernation.json",
+                 lambda e: e.update(name="Paper + Hibernation"))
+        expect_fail(td, "duplicate egg name", "duplicate egg name")
+
+    # Bad filename pattern.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        os.rename(os.path.join(td, "eggs", "egg-paper-hibernation.json"),
+                  os.path.join(td, "eggs", "PaperEgg.json"))
+        expect_fail(td, "filename must be", "bad egg filename")
+
+    # Missing required Java variable.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        edit_egg(td, "egg-paper-hibernation.json",
+                 lambda e: e.update(variables=[
+                     v for v in e["variables"]
+                     if v["env_variable"] != "INTERNAL_PORT"]))
+        expect_fail(td, "missing variable INTERNAL_PORT",
+                    "Java egg without INTERNAL_PORT")
+
+    # Variable default outside its rules.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        def break_default(egg):
+            for v in egg["variables"]:
+                if v["env_variable"] == "TBSES":
+                    v["default_value"] = "5"  # rules: between:10,86400
+        edit_egg(td, "egg-paper-hibernation.json", break_default)
+        expect_fail(td, "outside", "default outside variable rules")
+
+    # Broken install script syntax.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        edit_egg(td, "egg-paper-hibernation.json",
+                 lambda e: e["scripts"]["installation"].update(
+                     script="#!/bin/bash\nset -e\nif [ ; then\n"))
+        expect_fail(td, "bash syntax", "install script with bash syntax error")
+
+    # Invalid JSON.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        with open(os.path.join(td, "eggs", "egg-paper-hibernation.json"),
+                  "w") as f:
+            f.write("{not json")
+        expect_fail(td, "invalid JSON", "egg with invalid JSON")
+
+    print("all validator tests passed")
+
+
+if __name__ == "__main__":
+    main()
