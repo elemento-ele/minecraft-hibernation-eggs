@@ -7,6 +7,7 @@ Run: python3 tools/test_check_download_links.py
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import urllib.error
 
@@ -94,7 +95,7 @@ def test_check_network_error():
     print("ok: check() network error returns None + message")
 
 
-def run_main(checks, results):
+def run_main(checks, results, argv=None):
     """Run mod.main() with patched CHECKS/check; return (exit_code, stdout)."""
     orig_checks, orig_check = mod.CHECKS, mod.check
     mod.CHECKS = checks
@@ -103,7 +104,7 @@ def run_main(checks, results):
     code = 0
     try:
         with contextlib.redirect_stdout(buf):
-            mod.main()
+            mod.main(argv or [])
     except SystemExit as e:
         code = e.code
     finally:
@@ -138,6 +139,27 @@ def test_main_optional_failure_is_warning():
     print("ok: main() warns (not fails) on optional endpoint failure")
 
 
+def test_main_json_output():
+    checks = [("A", "https://a.invalid/", "GET", True),
+              ("BuildTools", "https://b.invalid/", "HEAD", False)]
+    code, out = run_main(checks, {"A": (200, ""), "BuildTools": (403, "blocked")},
+                         argv=["--json"])
+    assert code == 0, out
+    data = json.loads(out)
+    assert data["checked"] == 2
+    assert data["required_failures"] == []
+    assert data["results"][0] == {"name": "A", "url": "https://a.invalid/",
+                                  "method": "GET", "required": True,
+                                  "status": 200, "error": "", "ok": True}
+    assert data["results"][1]["ok"] is False
+    # Required failure still exits 1 in JSON mode.
+    code, out = run_main([("A", "https://a.invalid/", "GET", True)],
+                         {"A": (404, "not found")}, argv=["--json"])
+    assert code == 1, out
+    assert json.loads(out)["required_failures"] == ["A"]
+    print("ok: main(--json) prints JSON results, exit code unchanged")
+
+
 if __name__ == "__main__":
     test_checks_table_shape()
     test_check_success()
@@ -146,4 +168,5 @@ if __name__ == "__main__":
     test_main_all_ok()
     test_main_required_failure()
     test_main_optional_failure_is_warning()
+    test_main_json_output()
     print("all download-link checker tests passed")

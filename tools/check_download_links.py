@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Check the real download APIs/URLs the eggs use at install time.
 
-Run: python3 tools/check_download_links.py
+Run: python3 tools/check_download_links.py [--json]
 Exit 1 if a required endpoint is dead. Known IP-blocked endpoints
 (Spigot BuildTools behind Cloudflare) are warnings, not failures.
+With --json, prints one JSON object (results + summary) instead of
+human lines, for CI/scripts; exit code is unchanged.
 """
+import json
 import sys
 import urllib.error
 import urllib.request
@@ -57,18 +60,31 @@ def check(name, url, method):
         return None, str(e)
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    as_json = "--json" in argv
     failures = []
+    results = []
     for name, url, method, required in CHECKS:
         status, err = check(name, url, method)
         ok = status is not None and 200 <= status < 400
-        label = "OK  " if ok else ("FAIL" if required else "WARN")
-        print(f"{label} {name}: {status or err} {url}")
+        results.append({"name": name, "url": url, "method": method,
+                        "required": required, "status": status,
+                        "error": err, "ok": ok})
+        if not as_json:
+            label = "OK  " if ok else ("FAIL" if required else "WARN")
+            print(f"{label} {name}: {status or err} {url}")
         if not ok and required:
             failures.append(name)
-    print(f"checked {len(CHECKS)} endpoints, {len(failures)} required failures")
+    if as_json:
+        print(json.dumps({"checked": len(CHECKS),
+                          "required_failures": failures,
+                          "results": results}, indent=2))
+    else:
+        print(f"checked {len(CHECKS)} endpoints, {len(failures)} required failures")
+        if failures:
+            print("dead required endpoints: " + ", ".join(failures))
     if failures:
-        print("dead required endpoints: " + ", ".join(failures))
         sys.exit(1)
 
 
