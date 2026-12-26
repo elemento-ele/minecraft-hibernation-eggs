@@ -112,6 +112,23 @@ def unit_tests():
         b"POST /v1/join/abc HTTP/1.1\r\nContent-Length: 3\r\n\r\nsdp")
     assert (method, path, body) == ("POST", "/v1/join/abc", b"sdp")
     assert bh.normalize_ip("::ffff:1.2.3.4") == "1.2.3.4"
+    # Startup config summary: useful, but never logs allowlist IPs.
+    import argparse
+    args = argparse.Namespace(port=19132, timeout=120, kill_time=30)
+    old = os.environ.pop("WAKE_ALLOWED_IPS", None)
+    try:
+        summary = bh.Wrapper(args, ["true"]).config_summary()
+        assert "port 19132 (TCP+UDP)" in summary, summary
+        assert "hibernate after 120s" in summary, summary
+        assert "wake allowlist off" in summary, summary
+        os.environ["WAKE_ALLOWED_IPS"] = "203.0.113.7, 198.51.100.9"
+        summary = bh.Wrapper(args, ["true"]).config_summary()
+        assert "wake allowlist on (2 IPs)" in summary, summary
+        assert "203.0.113.7" not in summary, summary
+    finally:
+        os.environ.pop("WAKE_ALLOWED_IPS", None)
+        if old is not None:
+            os.environ["WAKE_ALLOWED_IPS"] = old
     print("unit tests ok")
 
 

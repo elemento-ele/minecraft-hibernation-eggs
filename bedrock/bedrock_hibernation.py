@@ -157,6 +157,14 @@ class Wrapper:
     def wake_allowed(self, ip):
         return not self.wake_allowed_ips or normalize_ip(ip) in self.wake_allowed_ips
 
+    def config_summary(self):
+        """One startup log line. Allowlist IPs themselves are not logged."""
+        allow = (f"on ({len(self.wake_allowed_ips)} IPs)"
+                 if self.wake_allowed_ips else "off (anyone can wake)")
+        return (f"config: port {self.port} (TCP+UDP), hibernate after "
+                f"{self.timeout}s empty, kill after {self.kill_time}s, "
+                f"IPv6 {'on' if self.ipv6 else 'off'}, wake allowlist {allow}")
+
     # ---------- socket helpers ----------
     def _bind(self, sock_type):
         """Bind UDP or TCP on the game port, dual-stack if possible."""
@@ -536,6 +544,7 @@ class Wrapper:
                 log("server is hibernating, type 'start' to wake it")
 
     def run(self):
+        log(self.config_summary())
         threading.Thread(target=self.console_thread, daemon=True).start()
 
         def on_signal(signum, frame):
