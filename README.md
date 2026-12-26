@@ -108,6 +108,22 @@ Full step-by-step guide with allocations and troubleshooting: [docs/IMPORT.md](d
 4. First start takes longer (software download + world creation). After that,
    stop/start from the panel controls MSH; Minecraft wakes on join.
 
+## Docs
+
+- [Egg guides](docs/eggs/README.md) - one page per egg: ports, variables,
+  limits, honest test status
+- [Import guide](docs/IMPORT.md) - step-by-step egg import
+- [Panel setup](docs/PANEL-SETUP.md) - allocations, TCP/UDP, Java images
+- [Variables](docs/VARIABLES.md) - full variable reference for all eggs
+- [Bedrock](docs/BEDROCK.md) - RakNet + NetherNet wake, TCP+UDP rule
+- [Paper + Geyser](docs/GEYSER.md) - second allocation, Java wakes only
+- [Modrinth Modpack](docs/MODPACK.md) - URL vs slug, server files, overrides
+- [Updating](docs/UPDATING.md) - reinstall: what is kept, what is overwritten
+- [Troubleshooting](docs/TROUBLESHOOTING.md) - wake, ports, Java version, downloads
+- [Security](docs/SECURITY.md) - download variables and wake limits
+- [Architecture](docs/ARCHITECTURE.md) - MSH Java flow, Bedrock wrapper flow
+- [Changelog](CHANGELOG.md) - v1.2.0 and v1.1.0
+
 ## Variables
 
 | Variable | Default | Meaning |
