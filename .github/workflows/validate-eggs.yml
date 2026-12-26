@@ -24,3 +24,7 @@ jobs:
         run: python3 tools/validate_eggs.py
       - name: Compile Bedrock wrapper
         run: python3 -m py_compile bedrock/bedrock_hibernation.py
+      - name: Test Bedrock wrapper (NetherNet wake, allowlist, hibernate)
+        run: python3 tools/test_bedrock_wrapper.py
+
+
