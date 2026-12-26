@@ -2,6 +2,14 @@
 
 PocketMine-MP: Bedrock server written in PHP, with its own plugin ecosystem. x86_64.
 
+> **Warning: PocketMine-MP upstream is archived.** The pmmp/PocketMine-MP
+> repository was archived on 2026-07-09 and the PMMP team will not publish
+> further updates. The final release is 5.44.3 (2026-07-06), made for
+> Bedrock 1.26.30. Current Bedrock clients (1.26.71 in this repo) may not
+> be able to join a PocketMine server. Reinstalling this egg keeps fetching
+> that same final release. For current clients, use the Vanilla Bedrock,
+> PowerNukkitX or Endstone eggs instead.
+
 Egg file: [`eggs/egg-pocketmine-hibernation.json`](../../eggs/egg-pocketmine-hibernation.json). General import steps: [../IMPORT.md](../IMPORT.md).
 
 ## Install
@@ -27,7 +35,7 @@ Panel image: Python 3.12 (runs the Python wrapper). The server itself runs on th
 
 ## Known limits
 
-- PocketMine supports a specific Bedrock protocol range per release; a too-new client may not join until PocketMine updates.
+- PocketMine-MP is end-of-support: upstream archived 2026-07-09, final release 5.44.3 for Bedrock 1.26.30, and it will not update again. A client newer than that may not join, and reinstalling only fetches the same final release. Use Vanilla Bedrock, PowerNukkitX or Endstone for current clients.
 
 ## Variables
 
