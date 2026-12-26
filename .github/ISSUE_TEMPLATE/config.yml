@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Import guide
+    url: https://github.com/elemento-ele/minecraft-hibernation-eggs/blob/main/docs/IMPORT.md
+    about: Step-by-step egg import, allocations (TCP/UDP), Java images, first start.
+  - name: Troubleshooting
+    url: https://github.com/elemento-ele/minecraft-hibernation-eggs/blob/main/docs/TROUBLESHOOTING.md
+    about: Join does nothing, stops while playing, Bedrock never wakes, install download fails. Check here before opening a bug report.
+  - name: Egg guides
+    url: https://github.com/elemento-ele/minecraft-hibernation-eggs/blob/main/docs/eggs/README.md
+    about: One page per egg - ports, variables, known limits, honest test status.
+  - name: Variable reference
+    url: https://github.com/elemento-ele/minecraft-hibernation-eggs/blob/main/docs/VARIABLES.md
+    about: Every egg variable, default, and who can edit it.
