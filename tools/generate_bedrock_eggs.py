@@ -156,7 +156,7 @@ for s in SOFTWARES:
         var("BEDROCK_PROTOCOL", "Bedrock Protocol", "2259",
             "Protocol number shown while hibernating, before first wake. After first wake the real server reply is remembered automatically.",
             "required|integer|between:1,9999"),
-        var("BEDROCK_VERSION_NAME", "Bedrock Version Name", "1.26.70",
+        var("BEDROCK_VERSION_NAME", "Bedrock Version Name", "1.26.71",
             "Version name shown while hibernating, before first wake.",
             "required|string|max:30"),
         var("MAX_PLAYERS", "Max Players (hibernating list)", "10",

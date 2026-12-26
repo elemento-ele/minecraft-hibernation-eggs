@@ -80,7 +80,7 @@ class Wrapper:
         self.guid = random.randint(1, 2**62)
         self.motd = os.environ.get("HIB_MOTD", "Bedrock Server")
         self.protocol = os.environ.get("BEDROCK_PROTOCOL", "2259")
-        self.version = os.environ.get("BEDROCK_VERSION_NAME", "1.26.70")
+        self.version = os.environ.get("BEDROCK_VERSION_NAME", "1.26.71")
         self.max_players = os.environ.get("MAX_PLAYERS", "10")
         self.child = None
         self.stopping = False

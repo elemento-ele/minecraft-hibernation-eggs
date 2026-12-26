@@ -47,6 +47,14 @@ same UDP allocation port, player count is read from the server's own pong replie
 after `TBSES` empty seconds it stops the server cleanly and sleeps again.
 First join may need one rejoin if the server boots slowly. Needs a **UDP allocation**.
 
+> **NetherNet warning (checked 2026-12-26):** since Bedrock 26.60, current
+> Bedrock clients connect with NetherNet (TCP signaling + UDP gameplay on the
+> same port), not RakNet. This wrapper only speaks RakNet, so auto-wake from a
+> current client is **not verified and may not trigger**; typing `start` in the
+> panel console still wakes the server manually. For Vanilla Bedrock / Endstone
+> keep `transport=nethernet` in `server.properties` and give the allocation
+> **both TCP and UDP** on the same port. NetherNet wake support is still to do.
+
 | Egg | Software | Notes |
 |---|---|---|
 | `egg-vanilla-bedrock-hibernation.json` | Vanilla Bedrock | Official BDS, x86_64 |
@@ -132,6 +140,8 @@ URL/API answered live; it is not a full panel install test.
 | Spigot/CraftBukkit BuildTools download | ⚠️ Cloudflare-blocked from some IPs, `DL_PATH` fallback |
 | Paper egg install + MSH wake-on-join start (local) | ✅ 2026-12-25 |
 | Bedrock downloads (BDS, PocketMine + PHP, Nukkit, PowerNukkitX) | ✅ checked 2026-12-25 |
+| Version/protocol defaults (Java 26.4.1 = protocol 779, Bedrock 1.26.71 = protocol 2259) | ✅ checked 2026-12-26 |
+| Bedrock auto-wake with current (26.60+) NetherNet clients | ⚠️ not verified, wrapper is RakNet-only, console `start` wakes manually |
 | Bedrock wrapper packet logic (ping/pong, player count) | ✅ unit tested |
 | Paper egg panel install + start + hibernating (MSH listening, ~25MB RAM) | ✅ 2026-12-25 |
 | Full join + wake + hibernate cycle, every egg | ⏳ testing in progress |
@@ -147,7 +157,9 @@ URL/API answered live; it is not a full panel install test.
   plugin ports (Geyser etc.) must differ from both.
 - **Wrong Java version error:** pick the docker image matching `MC_VERSION`
   (see Install step 2), then restart.
-- **Bedrock server never wakes:** allocation must be UDP, not only TCP.
+- **Bedrock server never wakes:** allocation must include UDP. On Bedrock 26.60+
+  clients use NetherNet (TCP + UDP, same port) and this RakNet wrapper may not
+  see the join at all; type `start` in the panel console to wake manually.
 - **Install fails downloading:** check the console URL, the upstream may be down or
   blocking the node IP. `DL_PATH` (admin) overrides the jar download on Java eggs.
 

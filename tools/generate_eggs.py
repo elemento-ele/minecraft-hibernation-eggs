@@ -71,7 +71,7 @@ write_configs() {
   else
     cat > msh-config.json <<EOF
 {
-  "Server": { "Folder": ".", "FileName": "$SERVER_JARFILE", "Version": "1.21.1", "Protocol": 767 },
+  "Server": { "Folder": ".", "FileName": "$SERVER_JARFILE", "Version": "26.4.1", "Protocol": 779 },
   "Commands": {
     "StartServer": "$start_cmd",
     "StartServerParam": "-Xms128M -Xmx1024M",
