@@ -169,11 +169,11 @@ for slug, name, api in [("paper", "Paper", "https://fill.papermc.io/v3"),
 sw("paper-geyser", "Paper + Geyser Crossplay",
    "Paper with Geyser + Floodgate: Java and Bedrock players on one server. "
    "Java players join on the allocation port and wake the server. Bedrock players join "
-   "on GEYSER_PORT (needs a second UDP allocation) and can only join while the server is "
-   "awake - a Bedrock join alone cannot wake it.", "25", DEBIAN,
+   "on GEYSER_PORT (needs a second allocation, TCP+UDP same port, NetherNet transport) "
+   "and can only join while the server is awake - a Bedrock join alone cannot wake it.", "25", DEBIAN,
    [("BUILD_NUMBER", "Build Number", "latest", "Paper build number, or latest.", "required|string|max:20"),
     ("GEYSER_PORT", "Geyser Bedrock Port", "19132",
-     "UDP port Bedrock players join on. Must be a second allocation on this server.",
+     "Port Bedrock players join on (TCP signaling + UDP gameplay). Must be a second allocation on this server.",
      "required|integer|between:1025,65535")],
    FILL_SNIPPET.replace("__PROJECT__", "paper").replace("__API__", "https://fill.papermc.io/v3") + r"""
 mkdir -p plugins
@@ -181,13 +181,27 @@ echo "Downloading Geyser + Floodgate..."
 fetch "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot" -o plugins/Geyser-Spigot.jar
 fetch "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" -o plugins/floodgate-spigot.jar
 """,
-   config_extra={"plugins/Geyser-Spigot/config.yml": {"parser": "yaml", "find": {
-       "bedrock.address": "0.0.0.0",
-       "bedrock.port": "{{env.GEYSER_PORT}}",
-       "remote.address": "127.0.0.1",
-       "remote.port": "{{env.INTERNAL_PORT}}",
-       "remote.auth-type": "floodgate",
-   }}})
+   config_extra={
+       "plugins/Geyser-Spigot/config.yml": {"parser": "yaml", "find": {
+           "bedrock.address": "0.0.0.0",
+           "bedrock.port": "{{env.GEYSER_PORT}}",
+           "remote.address": "127.0.0.1",
+           "remote.port": "{{env.INTERNAL_PORT}}",
+           "remote.auth-type": "floodgate",
+       }},
+       # Geyser reads these system properties at startup (NetherNet on,
+       # signaling+gameplay on GEYSER_PORT). Full msh-config find repeated
+       # because config_extra replaces that file entry.
+       "msh-config.json": {"parser": "json", "find": {
+           "Server.FileName": "{{env.SERVER_JARFILE}}",
+           "Commands.StartServerParam": "-Xms128M -Xmx{{server.build.memory}}M -Dterminal.jline=false -Dterminal.ansi=true -DgeyserTransport=nethernet -DgeyserUdpPort={{env.GEYSER_PORT}}",
+           "Commands.StopServerAllowKill": "{{env.KILL_TIME}}",
+           "Msh.MshPort": "{{server.build.default.port}}",
+           "Msh.MshPortQuery": "{{server.build.default.port}}",
+           "Msh.TimeBeforeStoppingEmptyServer": "{{env.TBSES}}",
+           "Msh.Debug": "{{env.DEBUG_LVL}}",
+       }},
+   })
 
 sw("purpur", "Purpur", "Purpur server software (Paper fork).", "25", DEBIAN,
    [("BUILD_NUMBER", "Build Number", "latest", "Build number, or latest.", "required|string|max:20")], r"""
@@ -430,6 +444,125 @@ else
   fetch "$URL" -o "$SERVER_JARFILE"
 fi
 START_CMD="$JAR_START"
+""")
+
+sw("modrinth-modpack", "Modrinth Modpack",
+   "Modrinth modpack (.mrpack) server: set MODPACK_URL to a direct .mrpack link or MODRINTH_SLUG to a Modrinth project slug. "
+   "Install reads modrinth.index.json, installs the matching loader (Fabric/Quilt/Forge/NeoForge/Vanilla), downloads server-side files only "
+   "(env.server unsupported skipped, sha1 checked), applies overrides + server-overrides. Pick the Java image matching the pack Minecraft version.",
+   "21", TEMURIN25,
+   [("MODPACK_URL", "Modpack .mrpack URL", "",
+     "Direct download URL of a .mrpack file. Leave empty to use MODRINTH_SLUG.",
+     "nullable|string|max:500"),
+    ("MODRINTH_SLUG", "Modrinth Project Slug", "",
+     "Modrinth modpack slug like fabulously-optimized. Used when MODPACK_URL is empty; newest version file is installed.",
+     "nullable|string|max:100"),
+    ("MODPACK_VERSION", "Modrinth Version", "latest",
+     "Modrinth version number/id for the slug, or latest.",
+     "required|string|max:60")], r"""
+# --- resolve .mrpack ---
+if [ -n "${MODPACK_URL:-}" ]; then
+  echo "Downloading modpack from MODPACK_URL ..."
+  fetch "$MODPACK_URL" -o pack.mrpack
+elif [ -n "${MODRINTH_SLUG:-}" ]; then
+  echo "Resolving Modrinth project $MODRINTH_SLUG ..."
+  VERSIONS=$(fetch "https://api.modrinth.com/v2/project/${MODRINTH_SLUG}/version")
+  if [ "${MODPACK_VERSION:-latest}" = "latest" ]; then
+    PACK_URL=$(echo "$VERSIONS" | jq -r '[.[].files[] | select(.filename | endswith(".mrpack"))][0].url // empty')
+  else
+    PACK_URL=$(echo "$VERSIONS" | jq -r --arg v "$MODPACK_VERSION" '[.[] | select(.version_number==$v or .id==$v) | .files[] | select(.filename | endswith(".mrpack"))][0].url // empty')
+  fi
+  [ -n "$PACK_URL" ] || { echo "No .mrpack file found for slug $MODRINTH_SLUG version ${MODPACK_VERSION:-latest}"; exit 1; }
+  fetch "$PACK_URL" -o pack.mrpack
+else
+  echo "Set MODPACK_URL (direct .mrpack link) or MODRINTH_SLUG in the egg variables."
+  exit 1
+fi
+rm -rf .mrpack-tmp && mkdir -p .mrpack-tmp
+unzip -qo pack.mrpack -d .mrpack-tmp
+[ -f .mrpack-tmp/modrinth.index.json ] || { echo "Not a valid .mrpack: modrinth.index.json missing"; exit 1; }
+INDEX=.mrpack-tmp/modrinth.index.json
+MC_VERSION=$(jq -r '.dependencies.minecraft // empty' "$INDEX")
+[ -n "$MC_VERSION" ] || { echo "modrinth.index.json has no minecraft dependency"; exit 1; }
+echo "Modpack: $(jq -r '.name // "unnamed"' "$INDEX") $(jq -r '.versionId // ""' "$INDEX") for Minecraft $MC_VERSION"
+
+# --- download server-side files (skip env.server=unsupported), sha1 check ---
+COUNT=0
+while IFS=$'\t' read -r FPATH SHA1 URL; do
+  case "$FPATH" in
+    /*|*../*|../*|*/..) echo "Skipping unsafe path in pack: $FPATH"; continue ;;
+  esac
+  mkdir -p "$(dirname "$FPATH")"
+  fetch "$URL" -o "$FPATH"
+  if [ -n "$SHA1" ] && [ "$SHA1" != "null" ]; then
+    echo "$SHA1  $FPATH" | sha1sum -c - >/dev/null || { echo "sha1 mismatch for $FPATH"; exit 1; }
+  fi
+  COUNT=$((COUNT+1))
+done <<EOF_FILES
+$(jq -r '.files[] | select((.env.server // "required") != "unsupported") | [.path, (.hashes.sha1 // ""), .downloads[0]] | @tsv' "$INDEX")
+EOF_FILES
+echo "Downloaded $COUNT server-side pack files."
+
+# --- overrides (server-overrides wins) ---
+for D in overrides server-overrides; do
+  if [ -d ".mrpack-tmp/$D" ]; then
+    cp -rf ".mrpack-tmp/$D/." ./
+    echo "Applied $D/"
+  fi
+done
+FABRIC_VER=$(jq -r '.dependencies["fabric-loader"] // empty' "$INDEX")
+QUILT_VER=$(jq -r '.dependencies["quilt-loader"] // empty' "$INDEX")
+FORGE_VER=$(jq -r '.dependencies.forge // empty' "$INDEX")
+NEOFORGE_VER=$(jq -r '.dependencies.neoforge // empty' "$INDEX")
+rm -rf .mrpack-tmp pack.mrpack
+
+if [ -n "$FABRIC_VER" ]; then
+  INSTALLER_VER=$(fetch "https://meta.fabricmc.net/v2/versions/installer" | jq -r '[.[] | select(.stable==true)][0].version')
+  echo "Installing Fabric loader $FABRIC_VER ..."
+  fetch "https://meta.fabricmc.net/v2/versions/loader/$MC_VERSION/$FABRIC_VER/$INSTALLER_VER/server/jar" -o "$SERVER_JARFILE"
+  START_CMD="$JAR_START"
+elif [ -n "$QUILT_VER" ]; then
+  echo "Installing Quilt loader $QUILT_VER ..."
+  INSTALLER_URL=$(fetch "https://meta.quiltmc.org/v3/versions/installer" | jq -r '.[0].url')
+  fetch "$INSTALLER_URL" -o quilt-installer.jar
+  java -jar quilt-installer.jar install server "$MC_VERSION" "$QUILT_VER" --install-dir=. --download-server
+  rm -f quilt-installer.jar
+  [ -f quilt-server-launch.jar ] || { echo "Quilt install failed"; exit 1; }
+  cp quilt-server-launch.jar "$SERVER_JARFILE"
+  START_CMD="$JAR_START"
+elif [ -n "$NEOFORGE_VER" ]; then
+  echo "Installing NeoForge $NEOFORGE_VER ..."
+  fetch "https://maven.neoforged.net/releases/net/neoforged/neoforge/$NEOFORGE_VER/neoforge-$NEOFORGE_VER-installer.jar" -o neoforge-installer.jar
+  java -jar neoforge-installer.jar --installServer
+  rm -f neoforge-installer.jar neoforge-installer.jar.log
+  ARGS=$(find libraries/net/neoforged/neoforge -name unix_args.txt 2>/dev/null | head -1)
+  [ -n "$ARGS" ] || { echo "NeoForge install failed: unix_args.txt missing"; exit 1; }
+  cp "$ARGS" unix_args.txt
+  START_CMD="$ARGS_START"
+elif [ -n "$FORGE_VER" ]; then
+  echo "Installing Forge $MC_VERSION-$FORGE_VER ..."
+  fetch "https://maven.minecraftforge.net/net/minecraftforge/forge/$MC_VERSION-$FORGE_VER/forge-$MC_VERSION-$FORGE_VER-installer.jar" -o forge-installer.jar
+  java -jar forge-installer.jar --installServer
+  rm -f forge-installer.jar forge-installer.jar.log
+  ARGS=$(find libraries/net/minecraftforge/forge -name unix_args.txt 2>/dev/null | head -1)
+  if [ -n "$ARGS" ]; then
+    cp "$ARGS" unix_args.txt
+    START_CMD="$ARGS_START"
+  else
+    BUILT=$(ls forge-*.jar 2>/dev/null | grep -v installer | head -1)
+    [ -n "$BUILT" ] || { echo "Forge install failed"; exit 1; }
+    mv "$BUILT" "$SERVER_JARFILE"
+    START_CMD="$JAR_START"
+  fi
+else
+  echo "No loader in pack dependencies, installing Vanilla $MC_VERSION ..."
+  MANIFEST=$(fetch "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+  VURL=$(echo "$MANIFEST" | jq -r --arg v "$MC_VERSION" '.versions[] | select(.id==$v) | .url')
+  [ -n "$VURL" ] || { echo "Minecraft version $MC_VERSION not found"; exit 1; }
+  URL=$(fetch "$VURL" | jq -r '.downloads.server.url')
+  fetch "$URL" -o "$SERVER_JARFILE"
+  START_CMD="$JAR_START"
+fi
 """)
 
 sw("custom-jar", "Custom Jar", "Any Minecraft Java server jar from your own download URL (DL_PATH). Use for softwares without their own egg.", "25", DEBIAN, [], r"""

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Validate every egg in eggs/: JSON shape, variables, install script syntax."""
+"""Validate every egg in eggs/: JSON shape, variables, install script syntax,
+duplicate names, variable defaults vs rules, config paths, placeholders."""
 import glob
 import json
 import os
@@ -12,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 errors = []
 
 files = sorted(glob.glob(os.path.join(ROOT, "eggs", "*.json")))
+seen_names = {}
 if not files:
     errors.append("no eggs found")
 
@@ -63,6 +65,74 @@ for path in files:
         os.unlink(tmp)
         if r.returncode != 0:
             errors.append(f"{name}: install script bash syntax: {r.stderr.strip()}")
+
+    # --- stronger checks ---
+    if not re.fullmatch(r"egg-[a-z0-9-]+-hibernation\.json", name):
+        errors.append(f"{name}: filename must be egg-<slug>-hibernation.json")
+    egg_name = egg.get("name", "")
+    if egg_name in seen_names:
+        errors.append(f"{name}: duplicate egg name {egg_name!r} (also {seen_names[egg_name]})")
+    seen_names[egg_name] = name
+    if not egg_name.endswith("+ Hibernation"):
+        errors.append(f"{name}: name should end with '+ Hibernation'")
+    if len(egg.get("description", "")) < 40:
+        errors.append(f"{name}: description too short")
+    if "generated" not in egg.get("_comment", "").lower():
+        errors.append(f"{name}: missing generated-by _comment (edit generators, not JSON)")
+    for img_name, img in egg.get("docker_images", {}).items():
+        if "/" not in img or ":" not in img:
+            errors.append(f"{name}: docker image {img_name}={img} lacks registry/tag")
+    inst = egg.get("scripts", {}).get("installation", {})
+    if not inst.get("container") or inst.get("entrypoint") != "bash":
+        errors.append(f"{name}: installation container/entrypoint missing or not bash")
+    if "__" in script and re.search(r"__[A-Z]+__", script):
+        errors.append(f"{name}: install script has unreplaced __PLACEHOLDER__")
+    if "set -e" not in script:
+        errors.append(f"{name}: install script missing set -e")
+    # config file paths must be relative and safe
+    try:
+        for cfg_path in json.loads(egg["config"]["files"]):
+            if cfg_path.startswith("/") or ".." in cfg_path.split("/"):
+                errors.append(f"{name}: unsafe config path {cfg_path}")
+    except Exception:
+        pass  # already reported above
+    # variable names + defaults against simple rules
+    for v in egg.get("variables", []):
+        env = v.get("env_variable", "")
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", env):
+            errors.append(f"{name}: bad env_variable {env!r}")
+        default = str(v.get("default_value", ""))
+        rules = v.get("rules", "")
+        m = re.search(r"between:(\d+),(\d+)", rules)
+        if m and default:
+            try:
+                if not (int(m.group(1)) <= int(default) <= int(m.group(2))):
+                    errors.append(f"{name}: {env} default {default} outside {rules}")
+            except ValueError:
+                errors.append(f"{name}: {env} default {default!r} is not an integer")
+        m = re.search(r"(?:^|\|)in:([^|]+)", rules)
+        if m and default and default not in m.group(1).split(","):
+            errors.append(f"{name}: {env} default {default!r} not in {m.group(1)}")
+        m = re.search(r"max:(\d+)", rules)
+        if m and len(default) > int(m.group(1)):
+            errors.append(f"{name}: {env} default longer than max:{m.group(1)}")
+    # hibernation essentials per family
+    if "bedrock_hibernation.py" in egg.get("startup", ""):
+        for req in ("TBSES", "KILL_TIME", "HIB_IPV6", "WAKE_ALLOWED_IPS"):
+            if req not in var_names:
+                errors.append(f"{name}: Bedrock egg missing variable {req}")
+        if "NetherNet" not in script and "/v1/join" not in script:
+            errors.append(f"{name}: Bedrock wrapper embedded without NetherNet signaling")
+    elif "msh_server.bin" in egg.get("startup", ""):
+        for req in ("MC_VERSION", "INTERNAL_PORT", "TBSES", "DL_PATH", "MSH_D_URL"):
+            if req not in var_names:
+                errors.append(f"{name}: Java egg missing variable {req}")
+        internal = next((v for v in egg["variables"] if v["env_variable"] == "INTERNAL_PORT"), None)
+        if internal and str(internal["default_value"]) == "25565":
+            errors.append(f"{name}: INTERNAL_PORT default must not be the usual allocation port 25565")
+    else:
+        errors.append(f"{name}: startup is neither MSH nor Bedrock wrapper")
+
 
 print(f"checked {len(files)} eggs")
 if errors:

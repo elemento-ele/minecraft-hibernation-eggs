@@ -4,10 +4,10 @@
         "version": "PTDL_v2",
         "update_url": null
     },
-    "exported_at": "2026-12-26T04:47:03+00:00",
+    "exported_at": "2026-12-26T04:57:06+00:00",
     "name": "Paper + Geyser Crossplay + Hibernation",
     "author": "elemento-ele@users.noreply.github.com",
-    "description": "Paper with Geyser + Floodgate: Java and Bedrock players on one server. Java players join on the allocation port and wake the server. Bedrock players join on GEYSER_PORT (needs a second UDP allocation) and can only join while the server is awake - a Bedrock join alone cannot wake it. With MSH hibernation: the server only runs while players are online, joining wakes it up, empty servers stop and free RAM. Players join on the panel allocation port.",
+    "description": "Paper with Geyser + Floodgate: Java and Bedrock players on one server. Java players join on the allocation port and wake the server. Bedrock players join on GEYSER_PORT (needs a second allocation, TCP+UDP same port, NetherNet transport) and can only join while the server is awake - a Bedrock join alone cannot wake it. With MSH hibernation: the server only runs while players are online, joining wakes it up, empty servers stop and free RAM. Players join on the panel allocation port.",
     "features": [
         "eula"
     ],
@@ -21,7 +21,7 @@
     "file_denylist": [],
     "startup": "./msh_server.bin -port {{SERVER_PORT}} -d {{DEBUG_LVL}} -file {{SERVER_JARFILE}} -allowkill {{KILL_TIME}} -timeout {{TBSES}} -suspendrefresh {{SUSPEND_REFRESH}} $( [[ ${WL_IMPORT} -eq 1 ]] && echo \" -wlimport\") $( [[ ${SUSPEND_ALLOW} -eq 1 ]] && echo \" -suspendallow\")",
     "config": {
-        "files": "{\n    \"msh-config.json\": {\n        \"parser\": \"json\",\n        \"find\": {\n            \"Server.FileName\": \"{{env.SERVER_JARFILE}}\",\n            \"Commands.StartServerParam\": \"-Xms128M -Xmx{{server.build.memory}}M -Dterminal.jline=false -Dterminal.ansi=true\",\n            \"Commands.StopServerAllowKill\": \"{{env.KILL_TIME}}\",\n            \"Msh.MshPort\": \"{{server.build.default.port}}\",\n            \"Msh.MshPortQuery\": \"{{server.build.default.port}}\",\n            \"Msh.TimeBeforeStoppingEmptyServer\": \"{{env.TBSES}}\",\n            \"Msh.Debug\": \"{{env.DEBUG_LVL}}\"\n        }\n    },\n    \"server.properties\": {\n        \"parser\": \"properties\",\n        \"find\": {\n            \"server-ip\": \"0.0.0.0\",\n            \"server-port\": \"{{env.INTERNAL_PORT}}\",\n            \"query.port\": \"{{env.INTERNAL_PORT}}\",\n            \"enable-query\": \"true\",\n            \"max-tick-time\": \"-1\"\n        }\n    },\n    \"plugins/Geyser-Spigot/config.yml\": {\n        \"parser\": \"yaml\",\n        \"find\": {\n            \"bedrock.address\": \"0.0.0.0\",\n            \"bedrock.port\": \"{{env.GEYSER_PORT}}\",\n            \"remote.address\": \"127.0.0.1\",\n            \"remote.port\": \"{{env.INTERNAL_PORT}}\",\n            \"remote.auth-type\": \"floodgate\"\n        }\n    }\n}",
+        "files": "{\n    \"msh-config.json\": {\n        \"parser\": \"json\",\n        \"find\": {\n            \"Server.FileName\": \"{{env.SERVER_JARFILE}}\",\n            \"Commands.StartServerParam\": \"-Xms128M -Xmx{{server.build.memory}}M -Dterminal.jline=false -Dterminal.ansi=true -DgeyserTransport=nethernet -DgeyserUdpPort={{env.GEYSER_PORT}}\",\n            \"Commands.StopServerAllowKill\": \"{{env.KILL_TIME}}\",\n            \"Msh.MshPort\": \"{{server.build.default.port}}\",\n            \"Msh.MshPortQuery\": \"{{server.build.default.port}}\",\n            \"Msh.TimeBeforeStoppingEmptyServer\": \"{{env.TBSES}}\",\n            \"Msh.Debug\": \"{{env.DEBUG_LVL}}\"\n        }\n    },\n    \"server.properties\": {\n        \"parser\": \"properties\",\n        \"find\": {\n            \"server-ip\": \"0.0.0.0\",\n            \"server-port\": \"{{env.INTERNAL_PORT}}\",\n            \"query.port\": \"{{env.INTERNAL_PORT}}\",\n            \"enable-query\": \"true\",\n            \"max-tick-time\": \"-1\"\n        }\n    },\n    \"plugins/Geyser-Spigot/config.yml\": {\n        \"parser\": \"yaml\",\n        \"find\": {\n            \"bedrock.address\": \"0.0.0.0\",\n            \"bedrock.port\": \"{{env.GEYSER_PORT}}\",\n            \"remote.address\": \"127.0.0.1\",\n            \"remote.port\": \"{{env.INTERNAL_PORT}}\",\n            \"remote.auth-type\": \"floodgate\"\n        }\n    }\n}",
         "startup": "{\"done\": \"listening for new clients\"}",
         "logs": "{}",
         "stop": "^C"
@@ -66,7 +66,7 @@
         },
         {
             "name": "Geyser Bedrock Port",
-            "description": "UDP port Bedrock players join on. Must be a second allocation on this server.",
+            "description": "Port Bedrock players join on (TCP signaling + UDP gameplay). Must be a second allocation on this server.",
             "env_variable": "GEYSER_PORT",
             "default_value": "19132",
             "user_viewable": true,

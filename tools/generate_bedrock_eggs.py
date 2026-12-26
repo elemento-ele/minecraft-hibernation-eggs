@@ -62,7 +62,8 @@ SOFTWARES = [
                  "Needed by bedrock_server binary.", "required|string|max:60")],
          config_files={"server.properties": {"parser": "properties", "find": {
              "server-port": "{{server.build.default.port}}",
-             "server-portv6": "{{server.build.default.port}}"}}},
+             "server-portv6": "{{server.build.default.port}}",
+             "transport": "nethernet"}}},
          snippet=r"""
 if [ "${BEDROCK_VERSION:-latest}" = "latest" ]; then
   URL=$(fetch "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links" \
@@ -114,7 +115,8 @@ fetch "https://repo.opencollab.dev/maven-snapshots/cn/nukkit/nukkit/1.0-SNAPSHOT
                  "Where Endstone is installed.", "required|string|max:60")],
          config_files={"server.properties": {"parser": "properties", "find": {
              "server-port": "{{server.build.default.port}}",
-             "server-portv6": "{{server.build.default.port}}"}}},
+             "server-portv6": "{{server.build.default.port}}",
+             "transport": "nethernet"}}},
          snippet=r"""
 apt-get install -y -qq python3 python3-pip >/dev/null
 echo "Downloading Endstone..."
@@ -162,6 +164,12 @@ for s in SOFTWARES:
         var("MAX_PLAYERS", "Max Players (hibernating list)", "10",
             "Max players shown in the server list while hibernating.",
             "required|integer|between:1,1000"),
+        var("HIB_IPV6", "IPv6 Dual-Stack Wake Listener", "1",
+            "1 = wrapper listens on IPv6+IPv4 while hibernating (falls back to IPv4). 0 = IPv4 only.",
+            "required|integer|in:0,1"),
+        var("WAKE_ALLOWED_IPS", "Wake Allowed IPs", "",
+            "Comma-separated IPs allowed to wake the server. Empty = anyone. Player-name allowlist cannot be checked before join; the server still enforces its own allowlist.",
+            "nullable|string|max:500"),
     ]
     script = HEADER.replace("__WRAPPER__", WRAPPER.rstrip()) + s["snippet"].strip() + "\n"
     egg = {
@@ -173,7 +181,7 @@ for s in SOFTWARES:
         "description": (f"{s['desc']} With Bedrock hibernation: the server only runs while "
                         "players are online. The server list shows Hibernating, joining "
                         "wakes it (rejoin if boot is slow), empty servers stop and free RAM. "
-                        "Needs a UDP allocation."),
+                        "Needs UDP+TCP on the same allocation port (TCP = NetherNet signaling)."),
         "features": [],
         "docker_images": {"Python 3.12": "ghcr.io/pterodactyl/yolks:python_3.12"},
         "file_denylist": [],

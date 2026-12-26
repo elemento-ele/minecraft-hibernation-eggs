@@ -4,7 +4,7 @@
         "version": "PTDL_v2",
         "update_url": null
     },
-    "exported_at": "2026-12-26T04:47:03+00:00",
+    "exported_at": "2026-12-26T04:57:06+00:00",
     "name": "Folia + Hibernation",
     "author": "elemento-ele@users.noreply.github.com",
     "description": "Folia server software. With MSH hibernation: the server only runs while players are online, joining wakes it up, empty servers stop and free RAM. Players join on the panel allocation port.",

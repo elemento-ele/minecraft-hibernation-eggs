@@ -4,7 +4,7 @@
         "version": "PTDL_v2",
         "update_url": null
     },
-    "exported_at": "2026-12-26T04:47:03+00:00",
+    "exported_at": "2026-12-26T04:57:06+00:00",
     "name": "NeoForge + Hibernation",
     "author": "elemento-ele@users.noreply.github.com",
     "description": "NeoForge modded server. Set NEOFORGE_VERSION for a specific build; MC_VERSION latest uses newest NeoForge. With MSH hibernation: the server only runs while players are online, joining wakes it up, empty servers stop and free RAM. Players join on the panel allocation port.",

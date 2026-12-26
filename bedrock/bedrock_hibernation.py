@@ -2,12 +2,36 @@
 """Bedrock hibernation wrapper for Pterodactyl eggs.
 
 MSH only speaks the Java (TCP) protocol, so Bedrock needs its own wrapper.
-This one speaks just enough RakNet (UDP) to:
-  - answer server-list pings while sleeping ("Hibernating - join to wake")
-  - detect a real join attempt (Open Connection Request) and start the server
-  - hand the port over to the real server (same allocation port)
-  - watch the player count in the server's own pong replies
-  - stop the server cleanly after it stays empty, then sleep again
+While sleeping it speaks just enough of both Bedrock transports to:
+  - RakNet (UDP, older clients): answer server-list pings
+    ("Hibernating - join to wake"), detect a join attempt
+    (Open Connection Request) and start the server.
+  - NetherNet (current clients, Bedrock 26.60+): answer the HTTP signaling
+    probe `GET /v1/join` on TCP (same port number) with the server-list JSON
+    without waking, and treat `POST /v1/join/<networkId>` (the WebRTC SDP
+    offer, i.e. a real join) as the wake trigger. The POST connection is
+    held while the server boots, then forwarded to the real server's
+    signaling endpoint and its SDP answer is relayed back, so the join can
+    complete without a manual rejoin if the client waits long enough.
+    If boot takes too long the client gets HTTP 503 and must rejoin.
+Then it hands the port over to the real server (same allocation port),
+watches the player count (NetherNet `GET /v1/join` first, RakNet pong
+fallback), stops the server cleanly after it stays empty, and sleeps again.
+
+The allocation needs UDP (RakNet/gameplay) and TCP (NetherNet signaling)
+on the same port number.
+
+Env options:
+  HIB_IPV6=1            bind dual-stack IPv6+IPv4 while sleeping (default 1,
+                        falls back to IPv4 if IPv6 is unavailable)
+  WAKE_ALLOWED_IPS      comma-separated IPs allowed to wake the server
+                        (empty = anyone). Note: a player-name allowlist
+                        cannot be checked before join, the wrapper only
+                        sees an IP (RakNet) or an SDP offer (NetherNet);
+                        the real server still enforces its own allowlist.
+  HIB_MOTD, BEDROCK_PROTOCOL, BEDROCK_VERSION_NAME, MAX_PLAYERS
+                        server-list values shown before the first wake;
+                        after that the real server's reply is remembered.
 
 Usage:
   python3 bedrock_hibernation.py --port 19132 --timeout 120 -- ./bedrock_server
@@ -17,8 +41,10 @@ awake. While sleeping, typing "start" wakes it manually.
 Stdlib only. Python 3.8+.
 """
 import argparse
+import json
 import os
 import random
+import select
 import signal
 import socket
 import struct
@@ -29,11 +55,14 @@ import time
 
 MAGIC = bytes.fromhex("00ffff00fefefefefdfdfdfd12345678")
 PONG_FILE = ".hibernation-pong.txt"
+NETHERNET_FILE = ".hibernation-nethernet.json"
 
 UNCONNECTED_PING = 0x01
 UNCONNECTED_PONG = 0x1C
 OPEN_CONN_REQ_1 = 0x05
 OPEN_CONN_REQ_2 = 0x07
+
+MAX_HTTP_REQUEST = 512 * 1024
 
 
 def log(msg):
@@ -71,6 +100,39 @@ def player_count(pong_string):
     return None
 
 
+def normalize_ip(ip):
+    if ip.startswith("::ffff:"):
+        return ip[7:]
+    return ip
+
+
+def parse_http_request(raw):
+    """Return (method, path, headers dict, body) or (None, ...) if invalid."""
+    head, sep, body = raw.partition(b"\r\n\r\n")
+    if not sep:
+        return None, None, {}, b""
+    lines = head.decode("iso-8859-1", "replace").split("\r\n")
+    parts = lines[0].split(" ")
+    if len(parts) < 2:
+        return None, None, {}, b""
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    return parts[0].upper(), parts[1], headers, body
+
+
+def http_response(status, content_type, body):
+    if isinstance(body, str):
+        body = body.encode()
+    reason = {200: "OK", 404: "Not Found", 503: "Service Unavailable"}.get(status, "OK")
+    return (f"HTTP/1.1 {status} {reason}\r\n"
+            f"Content-Type: {content_type}\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            "Connection: close\r\n\r\n").encode() + body
+
+
 class Wrapper:
     def __init__(self, args, command):
         self.port = args.port
@@ -82,9 +144,38 @@ class Wrapper:
         self.protocol = os.environ.get("BEDROCK_PROTOCOL", "2259")
         self.version = os.environ.get("BEDROCK_VERSION_NAME", "1.26.71")
         self.max_players = os.environ.get("MAX_PLAYERS", "10")
+        self.ipv6 = os.environ.get("HIB_IPV6", "1") not in ("0", "false", "no")
+        self.poll_seconds = max(1, int(os.environ.get("HIB_POLL_SECONDS", "10")))
+        allowed = os.environ.get("WAKE_ALLOWED_IPS", "")
+        self.wake_allowed_ips = {normalize_ip(x.strip()) for x in allowed.split(",") if x.strip()}
         self.child = None
         self.stopping = False
         self.lock = threading.Lock()
+        self.pending_post = None  # (conn, raw_request, addr) held during boot
+        self.manual_wake = threading.Event()
+
+    def wake_allowed(self, ip):
+        return not self.wake_allowed_ips or normalize_ip(ip) in self.wake_allowed_ips
+
+    # ---------- socket helpers ----------
+    def _bind(self, sock_type):
+        """Bind UDP or TCP on the game port, dual-stack if possible."""
+        if self.ipv6:
+            try:
+                s = socket.socket(socket.AF_INET6, sock_type)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+                s.bind(("::", self.port))
+                return s
+            except OSError:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+        s = socket.socket(socket.AF_INET, sock_type)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("0.0.0.0", self.port))
+        return s
 
     # ---------- sleeping side ----------
     def sleeping_pong_string(self):
@@ -106,43 +197,238 @@ class Wrapper:
                 f"{self.max_players};{self.guid};Hibernating - join to wake;"
                 f"Survival;1;{self.port};{self.port + 1};")
 
+    def sleeping_nethernet_json(self):
+        info = None
+        try:
+            with open(NETHERNET_FILE) as f:
+                info = json.load(f)
+        except (OSError, ValueError):
+            info = None
+        if not isinstance(info, dict) or "name" not in info:
+            info = {"name": self.motd, "protocol": int(self.protocol),
+                    "version": self.version, "level": "Hibernating - join to wake",
+                    "players": 0, "maxPlayers": int(self.max_players), "gameType": 0}
+        info = dict(info)
+        info["players"] = 0
+        if "Hibernating" not in str(info.get("name", "")):
+            info["name"] = f"{info.get('name', self.motd)} (Hibernating - join to wake)"
+        return json.dumps(info).encode()
+
+    def _read_http_request(self, conn):
+        conn.settimeout(5)
+        raw = b""
+        try:
+            while b"\r\n\r\n" not in raw and len(raw) < MAX_HTTP_REQUEST:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                raw += chunk
+            method, path, headers, body = parse_http_request(raw)
+            if method is None:
+                return None, None, raw
+            length = int(headers.get("content-length", "0") or 0)
+            while len(body) < length and len(raw) < MAX_HTTP_REQUEST:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                raw += chunk
+                body += chunk
+            return method, path, raw
+        except (OSError, ValueError):
+            return None, None, raw
+
+    def _handle_tcp(self, conn, addr):
+        """Handle one signaling connection. Return True if it wakes us."""
+        method, path, raw = self._read_http_request(conn)
+        if method == "GET" and path == "/v1/join":
+            # Server-list probe: answer without waking.
+            try:
+                conn.sendall(http_response(200, "application/json",
+                                           self.sleeping_nethernet_json()))
+            except OSError:
+                pass
+            conn.close()
+            return False
+        if method == "POST" and path and path.startswith("/v1/join/"):
+            if not self.wake_allowed(addr[0]):
+                log(f"NetherNet join from {normalize_ip(addr[0])} ignored (not in WAKE_ALLOWED_IPS)")
+                try:
+                    conn.sendall(http_response(503, "text/plain", "wake not allowed"))
+                except OSError:
+                    pass
+                conn.close()
+                return False
+            log(f"NetherNet join attempt from {normalize_ip(addr[0])}, waking server...")
+            # Hold the connection; it is forwarded to the real server
+            # once its signaling endpoint answers (see _proxy_pending_post).
+            self.pending_post = (conn, raw, addr)
+            return True
+        try:
+            conn.sendall(http_response(404, "text/plain", "Not Found"))
+        except OSError:
+            pass
+        conn.close()
+        return False
+
     def sleep_until_wake(self):
-        """Listen on the game port. Return when a join attempt arrives."""
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("0.0.0.0", self.port))
-        sock.settimeout(1.0)
-        log(f"server is hibernating, listening for joins on UDP {self.port}")
+        """Listen on the game port (UDP RakNet + TCP NetherNet signaling).
+
+        Return when a join attempt arrives."""
+        udp = self._bind(socket.SOCK_DGRAM)
+        try:
+            tcp = self._bind(socket.SOCK_STREAM)
+            tcp.listen(16)
+        except OSError as e:
+            # TCP may be missing from the allocation; RakNet wake still works.
+            log(f"could not listen on TCP {self.port} ({e}); "
+                "NetherNet wake unavailable, RakNet wake still active. "
+                "Give the allocation TCP+UDP on the same port.")
+            tcp = None
+        log(f"server is hibernating, listening for joins on UDP {self.port}"
+            + (f" + TCP {self.port} (NetherNet)" if tcp else ""))
         log("listening for new clients")  # panel "done" marker
         try:
             while not self.stopping:
-                try:
-                    data, addr = sock.recvfrom(2048)
-                except socket.timeout:
-                    continue
-                except OSError:
-                    continue
-                if not data:
-                    continue
-                if data[0] == UNCONNECTED_PING and len(data) >= 33:
-                    timestamp = struct.unpack(">q", data[1:9])[0]
-                    try:
-                        sock.sendto(build_pong(timestamp, self.guid,
-                                               self.sleeping_pong_string()), addr)
-                    except OSError:
-                        pass
-                elif data[0] in (OPEN_CONN_REQ_1, OPEN_CONN_REQ_2):
-                    # Real join attempt. Do not answer: the client keeps
-                    # retrying, and once the real server binds this port its
-                    # retry lands there. Slow boots may need one rejoin.
-                    log(f"join attempt from {addr[0]}, waking server...")
+                if self.manual_wake.is_set():
+                    self.manual_wake.clear()
                     return
+                socks = [udp] + ([tcp] if tcp else [])
+                try:
+                    ready, _, _ = select.select(socks, [], [], 1.0)
+                except (OSError, ValueError):
+                    continue
+                for s in ready:
+                    if tcp is not None and s is tcp:
+                        try:
+                            conn, addr = tcp.accept()
+                        except OSError:
+                            continue
+                        if self._handle_tcp(conn, addr):
+                            return
+                    else:
+                        try:
+                            data, addr = udp.recvfrom(2048)
+                        except OSError:
+                            continue
+                        if not data:
+                            continue
+                        if data[0] == UNCONNECTED_PING and len(data) >= 33:
+                            timestamp = struct.unpack(">q", data[1:9])[0]
+                            try:
+                                udp.sendto(build_pong(timestamp, self.guid,
+                                                      self.sleeping_pong_string()), addr)
+                            except OSError:
+                                pass
+                        elif data[0] in (OPEN_CONN_REQ_1, OPEN_CONN_REQ_2):
+                            if not self.wake_allowed(addr[0]):
+                                log(f"join attempt from {normalize_ip(addr[0])} ignored "
+                                    "(not in WAKE_ALLOWED_IPS)")
+                                continue
+                            # Do not answer: the client keeps retrying, and
+                            # once the real server binds this port its retry
+                            # lands there. Slow boots may need one rejoin.
+                            log(f"join attempt from {normalize_ip(addr[0])}, waking server...")
+                            return
         finally:
-            sock.close()
+            udp.close()
+            if tcp:
+                tcp.close()
+
+    def _proxy_pending_post(self):
+        """Forward a held NetherNet join POST to the real server."""
+        if not self.pending_post:
+            return
+        conn, raw, addr = self.pending_post
+        self.pending_post = None
+
+        def worker():
+            deadline = time.time() + 120
+            response = None
+            while time.time() < deadline and not self.stopping:
+                if self.child and self.child.poll() is not None:
+                    break
+                # Is the real signaling endpoint up yet?
+                try:
+                    probe = socket.create_connection(("127.0.0.1", self.port), timeout=3)
+                    probe.sendall(b"GET /v1/join HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                                  b"Connection: close\r\n\r\n")
+                    data = probe.recv(65536)
+                    probe.close()
+                    if data.startswith(b"HTTP/") and b" 200" in data.split(b"\r\n", 1)[0]:
+                        break
+                except OSError:
+                    pass
+                time.sleep(1)
+            else:
+                data = b""
+            if data.startswith(b"HTTP/") and b" 200" in data.split(b"\r\n", 1)[0]:
+                try:
+                    upstream = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+                    upstream.sendall(raw)
+                    upstream.settimeout(15)
+                    chunks = []
+                    while True:
+                        chunk = upstream.recv(65536)
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                        if b"\r\n\r\n" in b"".join(chunks):
+                            head, _, body = b"".join(chunks).partition(b"\r\n\r\n")
+                            m, p, headers, _ = parse_http_request(head + b"\r\n\r\n")
+                            length = int(headers.get("content-length", "0") or 0)
+                            if len(body) >= length:
+                                break
+                    response = b"".join(chunks)
+                    upstream.close()
+                except (OSError, ValueError) as e:
+                    log(f"could not forward NetherNet join to server: {e}")
+            try:
+                if response:
+                    conn.sendall(response)
+                    log("forwarded held NetherNet join to the server")
+                else:
+                    conn.sendall(http_response(503, "text/plain",
+                                               "server starting, please rejoin"))
+                    log("held NetherNet join timed out, client must rejoin")
+            except OSError:
+                pass
+            finally:
+                conn.close()
+
+        threading.Thread(target=worker, daemon=True).start()
 
     # ---------- awake side ----------
-    def ping_server(self):
-        """Ask the running server for its pong. Return player count or None."""
+    def ping_nethernet(self):
+        """GET /v1/join on the running server. Return player count or None."""
+        try:
+            s = socket.create_connection(("127.0.0.1", self.port), timeout=3)
+            s.sendall(b"GET /v1/join HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                      b"Connection: close\r\n\r\n")
+            raw = b""
+            s.settimeout(3)
+            while len(raw) < MAX_HTTP_REQUEST:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                raw += chunk
+            s.close()
+        except OSError:
+            return None
+        _, _, body = raw.partition(b"\r\n\r\n")
+        try:
+            info = json.loads(body.decode("utf-8", "replace"))
+            count = int(info["players"])
+        except (ValueError, KeyError, TypeError):
+            return None
+        try:
+            with open(NETHERNET_FILE, "w") as f:
+                json.dump(info, f)
+        except OSError:
+            pass
+        return count
+
+    def ping_raknet(self):
+        """Ask the running server for its RakNet pong. Count or None."""
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.settimeout(3)
         try:
@@ -164,6 +450,12 @@ class Wrapper:
         finally:
             s.close()
         return None
+
+    def ping_server(self):
+        count = self.ping_nethernet()
+        if count is not None:
+            return count
+        return self.ping_raknet()
 
     def start_server(self):
         log("starting server: " + " ".join(self.command))
@@ -221,7 +513,7 @@ class Wrapper:
                     elif now - empty_since >= self.timeout:
                         self.stop_server(f"empty for {self.timeout}s")
                         return
-            time.sleep(10)
+            time.sleep(self.poll_seconds)
 
     # ---------- console ----------
     def console_thread(self):
@@ -239,14 +531,7 @@ class Wrapper:
                     pass
             elif text.lower() in ("start", "wake"):
                 log("manual wake from console")
-                # Wake by sending ourselves a join packet
-                try:
-                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                    s.sendto(bytes([OPEN_CONN_REQ_1]) + MAGIC + b"\x0b",
-                             ("127.0.0.1", self.port))
-                    s.close()
-                except OSError:
-                    pass
+                self.manual_wake.set()
             else:
                 log("server is hibernating, type 'start' to wake it")
 
@@ -266,10 +551,11 @@ class Wrapper:
             self.sleep_until_wake()
             if self.stopping:
                 break
-            # Give the socket a moment to fully release the port
+            # Give the sockets a moment to fully release the port
             time.sleep(0.5)
             with self.lock:
                 self.start_server()
+            self._proxy_pending_post()
             self.run_awake()
             with self.lock:
                 self.child = None
