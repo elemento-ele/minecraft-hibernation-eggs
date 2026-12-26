@@ -26,12 +26,17 @@
   Console `start` wake no longer depends on UDP.
 - **Import guide**: `docs/IMPORT.md` (allocations, Java images,
   variables, first start, troubleshooting). No screenshots yet.
-- **Weekly download-link checker**: `tools/check_download_links.py`
-  + scheduled GitHub Actions workflow. All 28 endpoints alive at
+- **Download-link checker**: `tools/check_download_links.py` plus a
+  weekly GitHub Actions workflow file. All 28 endpoints alive at
   release prep; Spigot BuildTools 403 is a known Cloudflare warning.
+  The workflow files could not be pushed by the GitHub integration
+  (403 Resource not accessible), so scheduled CI is not live until
+  they are committed through the GitHub website or a token with
+  workflow permission.
 - **Stronger validator**: duplicate names, filename pattern, variable
   defaults vs rules, config path safety, placeholders, per-family
-  required variables. Wrapper tests run in CI.
+  required variables. Wrapper tests are ready to run in CI once the
+  workflow update can be pushed (same 403 blocker as above).
 
 ## Tested
 
