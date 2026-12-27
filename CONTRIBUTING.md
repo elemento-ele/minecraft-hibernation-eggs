@@ -23,6 +23,8 @@ Thanks for helping. Simple rules:
    ```
    `python3 tools/check_download_links.py` checks the live upstream
    download endpoints (`--json` and `--timeout SECONDS` are supported).
+   Set `GITHUB_TOKEN` (or `GH_TOKEN`) if the GitHub API checks hit the
+   unauthenticated rate limit; the token is sent to api.github.com only.
    CI runs the egg validator and the Bedrock wrapper tests on every push,
    and the link checker weekly.
 4. **No fake features, no fake test claims.** If something cannot work, say

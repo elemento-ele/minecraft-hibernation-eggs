@@ -65,6 +65,21 @@ def test_check_success():
     print("ok: check() success returns status, sends UA + timeout")
 
 
+def test_github_token_only_for_github_api():
+    env = {"GITHUB_TOKEN": "test-token"}
+    gh = mod.headers_for("https://api.github.com/repos/x/y/releases", env)
+    assert gh["Authorization"] == "Bearer test-token", gh
+    # Token must never leak to other hosts, including lookalikes.
+    for url in ("https://example.invalid/", "https://api.github.com.evil.invalid/",
+                "https://github.com/jqlang/jq/releases/latest/download/jq-linux-amd64"):
+        assert "Authorization" not in mod.headers_for(url, env), url
+    # GH_TOKEN fallback, and no header at all without a token.
+    assert mod.headers_for("https://api.github.com/x",
+                           {"GH_TOKEN": "t2"})["Authorization"] == "Bearer t2"
+    assert "Authorization" not in mod.headers_for("https://api.github.com/x", {})
+    print("ok: GitHub token sent only to api.github.com")
+
+
 def test_check_http_error():
     def fake_urlopen(req, timeout=None):
         raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
@@ -181,6 +196,7 @@ def test_main_timeout_option():
 if __name__ == "__main__":
     test_checks_table_shape()
     test_check_success()
+    test_github_token_only_for_github_api()
     test_check_http_error()
     test_check_network_error()
     test_main_all_ok()

@@ -6,10 +6,15 @@ Exit 1 if a required endpoint is dead. Known IP-blocked endpoints
 (Spigot BuildTools behind Cloudflare) are warnings, not failures.
 With --json, prints one JSON object (results + summary) instead of
 human lines, for CI/scripts; exit code is unchanged.
+If GITHUB_TOKEN (or GH_TOKEN) is set, it is sent only to
+api.github.com, so the two GitHub API checks do not fail on the
+unauthenticated rate limit (seen 2026-12-27) instead of a dead link.
 """
 import json
+import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 UA = "Mozilla/5.0 (hibernation-eggs; +https://github.com/elemento-ele/minecraft-hibernation-eggs)"
@@ -47,8 +52,19 @@ CHECKS = [
 ]
 
 
+def headers_for(url, environ=None):
+    """Request headers; GitHub token goes to api.github.com only."""
+    headers = {"User-Agent": UA, "Range": "bytes=0-2047"}
+    environ = os.environ if environ is None else environ
+    token = environ.get("GITHUB_TOKEN") or environ.get("GH_TOKEN")
+    if token and urllib.parse.urlparse(url).hostname == "api.github.com":
+        headers["Authorization"] = f"Bearer {token}"
+        headers["Accept"] = "application/vnd.github+json"
+    return headers
+
+
 def check(name, url, method, timeout=25):
-    req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, "Range": "bytes=0-2047"})
+    req = urllib.request.Request(url, method=method, headers=headers_for(url))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             if method == "GET":
