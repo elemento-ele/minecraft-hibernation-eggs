@@ -22,6 +22,10 @@ def make_tree(td):
     shutil.copy(os.path.join(ROOT, "tools", "validate_eggs.py"),
                 os.path.join(td, "tools", "validate_eggs.py"))
     shutil.copytree(os.path.join(ROOT, "eggs"), os.path.join(td, "eggs"))
+    # Validator also checks docs coverage against these.
+    shutil.copy(os.path.join(ROOT, "README.md"), os.path.join(td, "README.md"))
+    shutil.copytree(os.path.join(ROOT, "docs", "eggs"),
+                    os.path.join(td, "docs", "eggs"))
 
 
 def run_validator(td):
@@ -135,6 +139,34 @@ def main():
         edit_egg(td, "egg-paper-geyser-hibernation.json", clash_ports)
         expect_fail(td, "GEYSER_PORT default must differ",
                     "GEYSER_PORT equal to INTERNAL_PORT")
+
+    # Egg guide missing from docs/eggs/.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        os.remove(os.path.join(td, "docs", "eggs", "paper.md"))
+        expect_fail(td, "missing guide docs/eggs/paper.md",
+                    "egg without a guide")
+
+    # Egg not listed in README.md.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        readme = os.path.join(td, "README.md")
+        text = open(readme).read().replace("egg-paper-hibernation.json",
+                                           "egg-paper.json")
+        with open(readme, "w") as f:
+            f.write(text)
+        expect_fail(td, "not listed in README.md",
+                    "egg missing from README")
+
+    # Guide not linked from the docs/eggs index.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        index = os.path.join(td, "docs", "eggs", "README.md")
+        text = open(index).read().replace("paper.md", "paper-guide.md")
+        with open(index, "w") as f:
+            f.write(text)
+        expect_fail(td, "not linked from docs/eggs/README.md",
+                    "guide missing from docs index")
 
     print("all validator tests passed")
 

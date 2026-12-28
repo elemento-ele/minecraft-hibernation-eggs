@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate every egg in eggs/: JSON shape, variables, install script syntax,
-duplicate names, variable defaults vs rules, config paths, placeholders."""
+duplicate names, variable defaults vs rules, config paths, placeholders,
+and docs coverage (every egg listed in README.md, with a per-egg guide in
+docs/eggs/ linked from docs/eggs/README.md)."""
 import glob
 import json
 import os
@@ -151,6 +153,34 @@ for path in files:
             and defaults["GEYSER_PORT"] == defaults["INTERNAL_PORT"]):
         errors.append(f"{name}: GEYSER_PORT default must differ from INTERNAL_PORT")
 
+
+# Docs coverage: a new egg must not ship undocumented. Every egg file is
+# listed in the README table, has a guide docs/eggs/<slug>.md, and that
+# guide is linked from the docs/eggs/README.md index.
+def read_text(rel):
+    try:
+        with open(os.path.join(ROOT, rel)) as f:
+            return f.read()
+    except OSError:
+        errors.append(f"missing {rel} (needed for docs coverage check)")
+        return ""
+
+
+readme = read_text("README.md")
+guide_index = read_text(os.path.join("docs", "eggs", "README.md"))
+for path in files:
+    name = os.path.basename(path)
+    m = re.fullmatch(r"egg-([a-z0-9-]+)-hibernation\.json", name)
+    if not m:
+        continue  # bad filename already reported above
+    slug = m.group(1)
+    if name not in readme:
+        errors.append(f"{name}: not listed in README.md")
+    if not os.path.isfile(os.path.join(ROOT, "docs", "eggs", slug + ".md")):
+        errors.append(f"{name}: missing guide docs/eggs/{slug}.md")
+    elif slug + ".md" not in guide_index:
+        errors.append(f"{name}: guide docs/eggs/{slug}.md not linked "
+                      "from docs/eggs/README.md")
 
 print(f"checked {len(files)} eggs")
 if errors:
