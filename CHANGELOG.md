@@ -4,6 +4,15 @@ Dates are the day the work landed in this repo. Test claims stay honest:
 "download checked" is not a full panel install test, and a real Bedrock
 client join is not verified yet (see README test status).
 
+## Unreleased
+
+- Java eggs: MSH download falls back to the official GitHub release asset
+  when the primary host (`msh.gekware.net`) fails, which blocks some
+  networks (seen 2026-12-28). Only with the default `MSH_D_URL`, so an
+  admin-set mirror stays authoritative. Link checker now covers the
+  fallback release API (29 endpoints) and treats the primary host as a
+  warning. Not yet panel-tested; existing servers are unaffected.
+
 ## v1.2.0 - 2026-12-26
 
 27 eggs: 22 Java + 5 Bedrock. Full notes: [docs/RELEASE-v1.2.0.md](docs/RELEASE-v1.2.0.md).

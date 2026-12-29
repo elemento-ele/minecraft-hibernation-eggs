@@ -33,14 +33,14 @@ class FakeResponse:
 
 
 def test_checks_table_shape():
-    assert len(mod.CHECKS) == 28, len(mod.CHECKS)
+    assert len(mod.CHECKS) == 29, len(mod.CHECKS)
     names = [c[0] for c in mod.CHECKS]
     assert len(names) == len(set(names)), "duplicate check names"
     for name, url, method, required in mod.CHECKS:
         assert url.startswith("https://"), (name, url)
         assert method in ("GET", "HEAD"), (name, method)
         assert isinstance(required, bool), name
-    print("ok: CHECKS table shape (28 unique https endpoints)")
+    print("ok: CHECKS table shape (29 unique https endpoints)")
 
 
 def test_check_success():

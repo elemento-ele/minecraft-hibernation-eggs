@@ -86,6 +86,15 @@ def main():
             assert wrapper in script, egg["name"]
         print("ok: 22 MSH Java eggs, 5 Bedrock eggs with wrapper embedded")
 
+        # Every Java egg falls back to the official MSH GitHub release
+        # when the primary host fails, but only with the default
+        # MSH_D_URL so an admin-set mirror stays authoritative.
+        for egg in java:
+            script = egg["scripts"]["installation"]["script"]
+            assert "api.github.com/repos/gekware/minecraft-server-hibernation/releases/latest" in script, egg["name"]
+            assert '[ "$MSH_D_URL" = "https://msh.gekware.net/builds/egg/" ]' in script, egg["name"]
+        print("ok: Java eggs have default-only MSH GitHub release fallback")
+
         # Generated eggs match the committed eggs except exported_at.
         # (If this fails, regenerate eggs and commit the result.)
         real_eggs = {}

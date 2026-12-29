@@ -57,7 +57,30 @@ download_msh() {
     *) echo "Unsupported CPU arch: $(uname -m)"; exit 1 ;;
   esac
   echo "Downloading MSH (minecraft-server-hibernation) for $arch..."
-  fetch "${MSH_D_URL}msh-linux-${arch}.bin" -o msh_server.bin
+  if fetch "${MSH_D_URL}msh-linux-${arch}.bin" -o msh_server.bin && [ -s msh_server.bin ]; then
+    :
+  elif [ "$MSH_D_URL" = "https://msh.gekware.net/builds/egg/" ]; then
+    # Primary host blocks some networks (seen 2026-12-28), so fall back to
+    # the official GitHub release asset for this arch. Only with the
+    # default MSH_D_URL: an admin-set mirror stays authoritative.
+    echo "Primary MSH download failed, trying official GitHub release..."
+    local url
+    url=$(fetch "https://api.github.com/repos/gekware/minecraft-server-hibernation/releases/latest" \
+      | jq -r --arg suffix "linux-${arch}.bin" \
+        '[.assets[] | select(.name | endswith($suffix))][0].browser_download_url // empty')
+    if [ -z "$url" ]; then
+      echo "Could not find MSH linux-${arch} asset in the latest GitHub release."
+      exit 1
+    fi
+    fetch "$url" -o msh_server.bin
+  else
+    echo "MSH download failed from MSH_D_URL=$MSH_D_URL"
+    exit 1
+  fi
+  if [ ! -s msh_server.bin ]; then
+    echo "MSH download produced an empty file."
+    exit 1
+  fi
   chmod +x msh_server.bin
 }
 

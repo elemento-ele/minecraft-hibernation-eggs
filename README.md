@@ -95,6 +95,9 @@ Not included, on purpose:
   Default is `0` = full stop, RAM freed. That is the point of hibernation.
 - Reinstalling updates the server software and MSH. World and configs are kept.
   `msh-config.json` start command is refreshed, your hibernation texts are kept.
+- If the primary MSH download host is unreachable at install, Java eggs fall
+  back to the official MSH GitHub release asset for your CPU arch. This only
+  happens with the default `MSH_D_URL`; an admin-set mirror stays authoritative.
 
 ## Install
 

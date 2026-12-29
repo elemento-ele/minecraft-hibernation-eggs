@@ -21,7 +21,10 @@ UA = "Mozilla/5.0 (hibernation-eggs; +https://github.com/elemento-ele/minecraft-
 
 # (name, url, method, required)
 CHECKS = [
-    ("MSH binary", "https://msh.gekware.net/builds/egg/msh-linux-amd64.bin", "GET", True),  # HEAD unsupported there
+    # MSH primary is a warning only: it blocks some networks (2026-12-28)
+    # and the Java eggs fall back to the official GitHub release below.
+    ("MSH binary", "https://msh.gekware.net/builds/egg/msh-linux-amd64.bin", "GET", False),  # HEAD unsupported there
+    ("MSH GitHub release fallback", "https://api.github.com/repos/gekware/minecraft-server-hibernation/releases/latest", "GET", True),
     ("static jq", "https://github.com/jqlang/jq/releases/latest/download/jq-linux-amd64", "HEAD", True),
     ("static busybox", "https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox", "HEAD", False),
     ("Vanilla manifest", "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", "GET", True),
