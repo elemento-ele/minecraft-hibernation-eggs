@@ -193,6 +193,18 @@ def test_main_timeout_option():
     print("ok: main(--timeout) passes timeout through, default 25, bad value exits 2")
 
 
+def test_main_help_and_unknown_flag_run_no_checks():
+    checks = [("A", "https://a.invalid/", "GET", True)]
+    for flag in ("--help", "-h"):
+        code, out = run_main(checks, {"A": (200, "")}, argv=[flag])
+        assert code == 0 and "usage:" in out, out
+        assert run_main.seen_timeouts == [], "help must not check endpoints"
+    code, out = run_main(checks, {"A": (200, "")}, argv=["--bogus"])
+    assert code == 2 and "usage:" in out, out
+    assert run_main.seen_timeouts == [], "unknown flag must not check endpoints"
+    print("ok: main(--help) exits 0 and unknown flag exits 2, neither checks")
+
+
 if __name__ == "__main__":
     test_checks_table_shape()
     test_check_success()
@@ -204,4 +216,5 @@ if __name__ == "__main__":
     test_main_optional_failure_is_warning()
     test_main_json_output()
     test_main_timeout_option()
+    test_main_help_and_unknown_flag_run_no_checks()
     print("all download-link checker tests passed")

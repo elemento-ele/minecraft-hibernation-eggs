@@ -6,6 +6,11 @@ client join is not verified yet (see README test status).
 
 ## Unreleased
 
+- Link checker: `--help`/`-h` now prints usage and exits 0 without
+  running the 29 network checks, and an unknown flag exits 2 instead of
+  being silently ignored (2026-12-30). All 29 endpoints rechecked the
+  same day: 28 answered, BuildTools 403 warning, 0 required failures.
+  Java/Bedrock version and protocol defaults rechecked, still current.
 - Java eggs: MSH download falls back to the official GitHub release asset
   when the primary host (`msh.gekware.net`) fails, which blocks some
   networks (seen 2026-12-28). Only with the default `MSH_D_URL`, so an

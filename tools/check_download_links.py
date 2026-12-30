@@ -79,18 +79,39 @@ def check(name, url, method, timeout=25):
         return None, str(e)
 
 
+USAGE = "usage: check_download_links.py [--json] [--timeout SECONDS]"
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    as_json = "--json" in argv
+    # Parse strictly before any network check: --help must not run the
+    # checks, and a typo'd flag must fail instead of silently checking.
+    if "-h" in argv or "--help" in argv:
+        print(USAGE)
+        print("Check the download APIs/URLs the eggs use at install time.")
+        print("Exit 1 if a required endpoint is dead; known IP-blocked")
+        print("endpoints (Spigot BuildTools) are warnings, not failures.")
+        return
+    as_json = False
     timeout = 25
-    if "--timeout" in argv:
-        try:
-            timeout = float(argv[argv.index("--timeout") + 1])
-            if timeout <= 0:
-                raise ValueError
-        except (IndexError, ValueError):
-            print("usage: check_download_links.py [--json] [--timeout SECONDS]")
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--json":
+            as_json = True
+        elif arg == "--timeout":
+            try:
+                timeout = float(argv[i + 1])
+                if timeout <= 0:
+                    raise ValueError
+            except (IndexError, ValueError):
+                print(USAGE)
+                sys.exit(2)
+            i += 1
+        else:
+            print(USAGE)
             sys.exit(2)
+        i += 1
     failures = []
     results = []
     for name, url, method, required in CHECKS:
