@@ -6,6 +6,13 @@ client join is not verified yet (see README test status).
 
 ## Unreleased
 
+- Generators and validator: `--help`/`-h` now prints usage and exits 0
+  without regenerating eggs or running validation, and an unknown flag
+  exits 2 instead of being silently ignored (2027-01-02). Before this,
+  `generate_eggs.py --help` rewrote every Java egg. Tests added to
+  `tools/test_generate_eggs.py` and `tools/test_validate_eggs.py`.
+  All 29 download endpoints rechecked the same day: 28 answered,
+  BuildTools 403 warning, 0 required failures.
 - Link checker: `--help`/`-h` now prints usage and exits 0 without
   running the 29 network checks, and an unknown flag exits 2 instead of
   being silently ignored (2026-12-30). All 29 endpoints rechecked the

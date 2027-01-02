@@ -11,6 +11,13 @@ import subprocess
 import sys
 import tempfile
 
+# Parse strictly before checking: --help prints usage, and a typo'd
+# flag fails instead of silently running the full validation.
+if sys.argv[1:]:
+    print("usage: validate_eggs.py")
+    print("Validate every egg in eggs/. No options.")
+    sys.exit(0 if sys.argv[1:] in (["-h"], ["--help"]) else 2)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 errors = []
 

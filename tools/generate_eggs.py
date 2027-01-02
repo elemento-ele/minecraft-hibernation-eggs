@@ -7,7 +7,16 @@ Run: python3 tools/generate_eggs.py
 """
 import json
 import os
+import sys
 from datetime import datetime, timezone
+
+# Parse strictly before writing anything: --help must not regenerate
+# (and churn exported_at in) every Java egg, and a typo'd flag must
+# fail instead of silently regenerating.
+if sys.argv[1:]:
+    print("usage: generate_eggs.py")
+    print("Regenerate the Java hibernation eggs in eggs/. No options.")
+    sys.exit(0 if sys.argv[1:] in (["-h"], ["--help"]) else 2)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "eggs")

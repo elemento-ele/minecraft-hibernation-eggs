@@ -28,9 +28,9 @@ def make_tree(td):
                     os.path.join(td, "docs", "eggs"))
 
 
-def run_validator(td):
+def run_validator(td, *args):
     return subprocess.run(
-        [sys.executable, os.path.join(td, "tools", "validate_eggs.py")],
+        [sys.executable, os.path.join(td, "tools", "validate_eggs.py"), *args],
         capture_output=True, text=True)
 
 
@@ -167,6 +167,16 @@ def main():
             f.write(text)
         expect_fail(td, "not linked from docs/eggs/README.md",
                     "guide missing from docs index")
+
+    # --help prints usage without validating; unknown flag exits 2.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        for flag, code in (("--help", 0), ("-h", 0), ("--bogus", 2)):
+            r = run_validator(td, flag)
+            assert r.returncode == code, (flag, r.returncode, r.stdout)
+            assert "usage:" in r.stdout, (flag, r.stdout)
+            assert "checked" not in r.stdout, (flag, r.stdout)
+        print("ok: validator --help exits 0, unknown flag exits 2, neither validates")
 
     print("all validator tests passed")
 

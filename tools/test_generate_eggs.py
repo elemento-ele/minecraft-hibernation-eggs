@@ -51,6 +51,21 @@ def without_exported_at(eggs):
 
 
 def main():
+    # --help / unknown flags: usage only, no eggs written. A help flag
+    # that regenerates churns exported_at in every egg file.
+    with tempfile.TemporaryDirectory() as td:
+        make_tree(td)
+        for name in ("generate_eggs.py", "generate_bedrock_eggs.py"):
+            for flag, code in (("--help", 0), ("-h", 0), ("--bogus", 2)):
+                r = subprocess.run(
+                    [sys.executable, os.path.join(td, "tools", name), flag],
+                    capture_output=True, text=True)
+                assert r.returncode == code, (name, flag, r.returncode, r.stdout)
+                assert "usage:" in r.stdout, (name, flag, r.stdout)
+        assert not os.path.exists(os.path.join(td, "eggs")), \
+            "help/unknown flag must not write eggs"
+        print("ok: generators --help exits 0, unknown flag exits 2, neither writes eggs")
+
     with tempfile.TemporaryDirectory() as td:
         make_tree(td)
         run_generators(td)
